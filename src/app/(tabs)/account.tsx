@@ -84,6 +84,8 @@ export default function AccountScreen() {
           onPress={() => router.push('/(auth)/verify-email')}
         />
         <Divider />
+        <Row icon="🔖" label="Saved searches" hint="Searches and email alerts" onPress={() => router.push('/agent/saved-searches')} />
+        <Divider />
         <Row icon="📊" label="Analytics & performance" onPress={() => router.push('/(tabs)/performance')} />
         <Divider />
         <Row icon="⭐" label="Upgrade plan" hint={`Current: ${PLAN_DISPLAY[tier].name}`} onPress={() => router.push('/agent/upgrade')} />

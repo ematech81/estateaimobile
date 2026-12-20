@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, ApiClientError, type MyAnalytics } from '@/lib/api';
@@ -14,12 +15,14 @@ import type { PropertyStatus } from '@/types/property';
 const LISTING_STATUS_META: Record<PropertyStatus, { label: string; color: string }> = {
   draft: { label: 'Draft', color: '#76777d' },
   pending_review: { label: 'Pending review', color: '#cba72f' },
+  rejected: { label: 'Rejected', color: '#ba1a1a' },
   active: { label: 'Active', color: colors.emerald },
   inactive: { label: 'Unavailable (sold / rented / withdrawn)', color: colors.error },
 };
-const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'active', 'inactive'];
+const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'active', 'rejected', 'inactive'];
 
 export default function AnalyticsScreen() {
+  const { bottom } = useSafeAreaInsets();
   const { user, isBootstrapping } = useAuth();
   const [data, setData] = useState<MyAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export default function AnalyticsScreen() {
   const statusTotal = data ? LISTING_STATUS_ORDER.reduce((sum, s) => sum + (data.listingsByStatus[s] ?? 0), 0) : 0;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]}>
       <Text style={styles.subtitle}>A real-time snapshot of your listings — nothing here is estimated.</Text>
 
       {error ? <Banner tone="info" message={error} /> : null}

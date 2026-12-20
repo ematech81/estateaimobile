@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -5,6 +6,7 @@ import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { AuthField } from '@/components/AuthField';
 import { Banner, Button, Card } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { colors, spacing } from '@/theme';
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -13,6 +15,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 // registering. The code belongs to the signed-in account, so this needs a
 // session.
 export default function VerifyEmailScreen() {
+  const { bottom } = useSafeAreaInsets();
   const router = useRouter();
   const { user, setUser, isBootstrapping } = useAuth();
   const [code, setCode] = useState('');
@@ -80,10 +83,9 @@ export default function VerifyEmailScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: spacing.lg + bottom }]} keyboardShouldPersistTaps="handled">
       <Card style={{ alignItems: 'center', gap: spacing.xs }}>
-        <Text style={styles.brandIcon}>🏠</Text>
-        <Text style={styles.brand}>EstateAI</Text>
+        <Logo height={36} />
       </Card>
 
       {user.emailVerified ? (
@@ -91,7 +93,7 @@ export default function VerifyEmailScreen() {
           <Text style={styles.tick}>✅</Text>
           <Text style={styles.heading}>Email verified</Text>
           <Text style={styles.subtitle}>Thanks for confirming your email address.</Text>
-          <Button label="Go to dashboard" onPress={() => router.replace('/(tabs)')} />
+          <Button label="Go to dashboard" onPress={() => router.dismissTo('/(tabs)')} />
         </Card>
       ) : (
         <Card style={{ gap: spacing.md }}>
@@ -130,7 +132,7 @@ export default function VerifyEmailScreen() {
             </Text>
           </Pressable>
 
-          <Pressable onPress={() => router.replace('/(tabs)')} accessibilityRole="button" style={{ paddingVertical: 2 }}>
+          <Pressable onPress={() => router.dismissTo('/(tabs)')} accessibilityRole="button" style={{ paddingVertical: 2 }}>
             <Text style={styles.skip}>Skip for now</Text>
           </Pressable>
         </Card>
@@ -144,8 +146,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md, flexGrow: 1, justifyContent: 'center' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl, backgroundColor: colors.surface },
   centreText: { fontSize: 15, color: colors.textMuted },
-  brandIcon: { fontSize: 26 },
-  brand: { fontSize: 22, fontWeight: '800', color: colors.trustBlue },
   tick: { fontSize: 34 },
   heading: { fontSize: 19, fontWeight: '700', color: colors.trustBlue, textAlign: 'center' },
   subtitle: { fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },

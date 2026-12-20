@@ -20,10 +20,11 @@ type Range = (typeof RANGES)[number];
 const LISTING_STATUS_META: Record<PropertyStatus, { label: string; color: string }> = {
   draft: { label: 'Draft', color: '#76777d' },
   pending_review: { label: 'Pending review', color: '#cba72f' },
+  rejected: { label: 'Rejected', color: '#ba1a1a' },
   active: { label: 'Active', color: colors.emerald },
   inactive: { label: 'Unavailable (sold / rented / withdrawn)', color: colors.error },
 };
-const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'active', 'inactive'];
+const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'active', 'rejected', 'inactive'];
 
 export default function StatsScreen() {
   const router = useRouter();

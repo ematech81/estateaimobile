@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, ApiClientError } from '@/lib/api';
@@ -12,6 +13,7 @@ import { colors, radius, spacing } from '@/theme';
 // system browser instead, because the plan is activated by a server-to-server
 // webhook — the app only needs the user to complete payment, then refetch.
 export default function UpgradeScreen() {
+  const { bottom } = useSafeAreaInsets();
   const { user, refreshUser } = useAuth();
   const toast = useToast();
   const [checkingOut, setCheckingOut] = useState<PlanTier | null>(null);
@@ -44,7 +46,7 @@ export default function UpgradeScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]}>
       <View style={{ gap: 2 }}>
         <Text style={styles.title}>Upgrade Your Plan</Text>
         <Text style={styles.subtitle}>More listings, priority placement, and reach — pick what fits.</Text>

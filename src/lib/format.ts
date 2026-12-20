@@ -1,11 +1,17 @@
 import { colors } from '@/theme';
-import type { ListingType, PricePeriod } from '@/types/property';
+import type { ListingType } from '@/types/property';
 
-export function formatPrice(amount: number, currency: string, period: PricePeriod): string {
-  const symbol = currency === 'NGN' ? '₦' : currency === 'USD' ? '$' : currency === 'GBP' ? '£' : `${currency} `;
-  const value = new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 }).format(amount);
-  const suffix = period === 'one_time' ? '' : `/${period === 'nightly' ? 'night' : period.replace('ly', '')}`;
-  return `${symbol}${value}${suffix}`;
+// Older listings were saved as "naira" etc., so normalise when displaying too.
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  ngn: '₦', naira: '₦', '₦': '₦', n: '₦',
+  usd: '$', dollar: '$', dollars: '$', $: '$',
+  gbp: '£', pound: '£', pounds: '£', '£': '£',
+  eur: '€', euro: '€', euros: '€', '€': '€',
+};
+
+export function formatMoney(amount: number, currency: string): string {
+  const symbol = CURRENCY_SYMBOLS[currency.trim().toLowerCase()] ?? `${currency.trim().toUpperCase()} `;
+  return `${symbol}${amount.toLocaleString()}`;
 }
 
 export function listingTypeLabel(type: ListingType): string {

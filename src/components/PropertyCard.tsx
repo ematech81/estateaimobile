@@ -1,3 +1,6 @@
+import { formatMoney } from '@/lib/format';
+import { headlinePrice } from '@/lib/listingForm';
+import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing } from '@/theme';
 import type { PublicProperty } from '@/types/property';
@@ -16,20 +19,22 @@ export function PropertyCard({
   onDetails: () => void;
   onContact: () => void;
 }) {
+  const [imageWidth, setImageWidth] = useState(0);
   const specs: string[] = [];
   if (listing.specifications.bedrooms != null) specs.push(`${listing.specifications.bedrooms} Beds`);
   if (listing.specifications.bathrooms != null) specs.push(`${listing.specifications.bathrooms} Baths`);
   if (listing.specifications.sizeSqm != null) specs.push(`${listing.specifications.sizeSqm} sqm`);
 
   const isIntl = listing.location.country !== 'Nigeria';
+  const headline = headlinePrice(listing);
 
   return (
     <View style={styles.card}>
-      <View style={styles.imageWrap}>
+      <View style={styles.imageWrap} onLayout={(e) => setImageWidth(e.nativeEvent.layout.width)}>
         {listing.media.length > 0 ? (
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
             {listing.media.map((uri) => (
-              <Image key={uri} source={{ uri }} style={styles.image} resizeMode="cover" />
+              <Image key={uri} source={{ uri }} style={[styles.image, { width: imageWidth }]} resizeMode="cover" />
             ))}
           </ScrollView>
         ) : (
@@ -58,8 +63,8 @@ export function PropertyCard({
 
       <View style={styles.body}>
         <Text style={styles.price}>
-          {listing.price.currency} {listing.price.amount.toLocaleString()}{' '}
-          <Text style={styles.period}>/ {listing.price.period.replace('_', ' ')}</Text>
+          {formatMoney(headline.amount, listing.price.currency)}{' '}
+          <Text style={styles.period}>{headline.suffix}</Text>
         </Text>
 
         <Text style={styles.title} numberOfLines={2}>
@@ -124,7 +129,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   imageWrap: { position: 'relative' },
-  image: { width: 340, height: 190, backgroundColor: colors.surfaceHigh },
+  image: { height: 190, backgroundColor: colors.surfaceHigh },
   imagePlaceholder: { width: '100%', alignItems: 'center', justifyContent: 'center' },
   placeholderText: { color: colors.textMuted, fontSize: 13 },
   badgeColumn: { position: 'absolute', left: spacing.md, top: spacing.md, gap: 6, alignItems: 'flex-start' },

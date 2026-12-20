@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, ApiClientError } from '@/lib/api';
@@ -11,6 +12,7 @@ import { colors, radius, spacing } from '@/theme';
 // Port of web/src/app/agent/profile/page.tsx — email is read-only (it's the
 // account identity), the rest are editable.
 export default function ProfileScreen() {
+  const { bottom } = useSafeAreaInsets();
   const { user, setUser, isBootstrapping } = useAuth();
   const toast = useToast();
 
@@ -78,7 +80,7 @@ export default function ProfileScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]} keyboardShouldPersistTaps="handled">
         <Card style={{ gap: spacing.xs }}>
           <View style={styles.emailRow}>
             <View style={{ flex: 1 }}>

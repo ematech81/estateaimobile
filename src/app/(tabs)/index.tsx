@@ -11,12 +11,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { api, ApiClientError, type SearchParams } from '@/lib/api';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { api, ApiClientError, type SavedSearchFilters, type SearchParams } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/components/Toast';
+import { Icon } from '@/components/Icon';
 import { PropertyCard } from '@/components/PropertyCard';
 import { PROPERTY_TYPES } from '@/lib/listingForm';
 import { propertyTypeLabel } from '@/lib/format';
+import { NIGERIAN_STATES, POPULAR_STATES, stateLabel } from '@/lib/states';
 import { colors, radius, spacing } from '@/theme';
 import type { PropertyType, PublicProperty } from '@/types/property';
 
@@ -30,12 +34,13 @@ import type { PropertyType, PublicProperty } from '@/types/property';
 //   are rendered disabled rather than looking tappable.
 const PAGE_SIZE = 12;
 
-type FilterKey = 'location' | 'price' | 'type' | null;
+type FilterKey = 'state' | 'location' | 'price' | 'type' | null;
 
 export default function SearchScreen() {
   const router = useRouter();
 
   const [query, setQuery] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
   const [cityFilter, setCityFilter] = useState('');
   const [propertyTypeFilter, setPropertyTypeFilter] = useState<PropertyType | ''>('');
   const [minPrice, setMinPrice] = useState('');
@@ -49,11 +54,20 @@ export default function SearchScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [openFilter, setOpenFilter] = useState<FilterKey>(null);
-  const [comingSoon, setComingSoon] = useState<null | 'international' | 'save' | 'alerts'>(null);
+  const [comingSoon, setComingSoon] = useState<null | 'international'>(null);
+
+  const { user } = useAuth();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  // Set by the Saved searches screen; `run` changes on every tap.
+  const saved = useLocalSearchParams<{
+    run?: string; q?: string; state?: string; city?: string; propertyType?: string; minPrice?: string; maxPrice?: string;
+  }>();
 
   const fetchListings = useCallback(
-    async (overrides: { page?: number; q?: string; city?: string; propertyType?: PropertyType | ''; minPrice?: string; maxPrice?: string } = {}) => {
+    async (overrides: { page?: number; q?: string; state?: string; city?: string; propertyType?: PropertyType | ''; minPrice?: string; maxPrice?: string } = {}) => {
       const q = (overrides.q ?? query).trim();
+      const state = overrides.state ?? stateFilter;
       const city = (overrides.city ?? cityFilter).trim();
       const propertyType = overrides.propertyType ?? propertyTypeFilter;
       const min = overrides.minPrice ?? minPrice;
@@ -65,6 +79,7 @@ export default function SearchScreen() {
       try {
         const params: SearchParams = { page: nextPage, limit: PAGE_SIZE };
         if (q) params.q = q;
+        if (state) params.state = state;
         if (city) params.city = city;
         if (propertyType) params.propertyType = propertyType as PropertyType;
         if (min) params.minPrice = Number(min);
@@ -84,7 +99,7 @@ export default function SearchScreen() {
         setSearching(false);
       }
     },
-    [query, cityFilter, propertyTypeFilter, minPrice, maxPrice],
+    [query, stateFilter, cityFilter, propertyTypeFilter, minPrice, maxPrice],
   );
 
   useEffect(() => {
@@ -93,15 +108,74 @@ export default function SearchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!saved.run) return;
+    const next = {
+      q: saved.q ?? '',
+      state: saved.state ?? '',
+      city: saved.city ?? '',
+      propertyType: (saved.propertyType ?? '') as PropertyType | '',
+      minPrice: saved.minPrice ?? '',
+      maxPrice: saved.maxPrice ?? '',
+    };
+    setQuery(next.q);
+    setStateFilter(next.state);
+    setCityFilter(next.city);
+    setPropertyTypeFilter(next.propertyType);
+    setMinPrice(next.minPrice);
+    setMaxPrice(next.maxPrice);
+    void fetchListings({ ...next, page: 1 });
+    // Only when a saved search is opened, not on every filter change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved.run]);
+
+  // "Save Search" keeps the current search; "Get Alerts" also emails matches.
+  async function saveCurrentSearch(alerts: boolean) {
+    if (!user) {
+      toast.show('Sign in to save searches and get alerts', 'info');
+      router.push('/(auth)/login');
+      return;
+    }
+    const filters: SavedSearchFilters = {
+      q: query.trim() || undefined,
+      state: stateFilter || undefined,
+      city: cityFilter.trim() || undefined,
+      propertyType: propertyTypeFilter || undefined,
+      minPrice: minPrice ? Number(minPrice) : undefined,
+      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+    };
+    if (Object.values(filters).every((v) => v === undefined)) {
+      toast.show('Type a search or pick a filter first', 'info');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.saveSearch({ filters, alerts });
+      toast.show(
+        !alerts
+          ? 'Search saved. Find it under Account.'
+          : user.emailVerified
+            ? 'Alerts on. We’ll email you new matches.'
+            : 'Saved. Verify your email to receive alerts.',
+        'success',
+      );
+    } catch (err) {
+      toast.show(err instanceof ApiClientError ? err.message : 'Could not save this search', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function clearFilters() {
+    setStateFilter('');
     setCityFilter('');
     setPropertyTypeFilter('');
     setMinPrice('');
     setMaxPrice('');
-    void fetchListings({ page: 1, city: '', propertyType: '', minPrice: '', maxPrice: '' });
+    void fetchListings({ page: 1, state: '', city: '', propertyType: '', minPrice: '', maxPrice: '' });
   }
 
-  const hasFilters = !!(cityFilter || propertyTypeFilter || minPrice || maxPrice);
+  const hasFilters = !!(stateFilter || cityFilter || propertyTypeFilter || minPrice || maxPrice);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -128,7 +202,9 @@ export default function SearchScreen() {
               </Text>
 
               <View style={styles.searchBox}>
-                <Text style={styles.searchIcon}>✨</Text>
+                <View style={styles.searchIcon}>
+                <Icon name="sparkle" color={colors.emerald} size={20} />
+              </View>
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -147,7 +223,10 @@ export default function SearchScreen() {
                     {searching ? (
                       <ActivityIndicator color={colors.white} size="small" />
                     ) : (
-                      <Text style={styles.searchButtonText}>Search 🔍</Text>
+                      <View style={styles.inline}>
+                      <Text style={styles.searchButtonText}>Search</Text>
+                      <Icon name="search" color={colors.white} size={18} />
+                    </View>
                     )}
                   </Pressable>
                 </View>
@@ -155,7 +234,12 @@ export default function SearchScreen() {
             </View>
 
             {/* Filters */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            <View style={styles.filterRow}>
+              <FilterPill
+                label="State"
+                activeLabel={stateFilter ? stateLabel(stateFilter) : undefined}
+                onPress={() => setOpenFilter('state')}
+              />
               <FilterPill
                 label="Location"
                 activeLabel={cityFilter ? `Location: ${cityFilter}` : undefined}
@@ -177,19 +261,22 @@ export default function SearchScreen() {
                 accessibilityLabel="International listings, coming soon"
                 style={({ pressed }) => [styles.filterPill, styles.filterPillGated, pressed && { opacity: 0.8 }]}
               >
-                <Text style={styles.filterText}>🌐 International</Text>
+                <Icon name="globe" color={colors.text} size={16} />
+                <Text style={styles.filterText}>International</Text>
                 <View style={styles.soonBadge}>
                   <Text style={styles.soonText}>Soon</Text>
                 </View>
               </Pressable>
-            </ScrollView>
+            </View>
 
             <View style={styles.secondaryRow}>
-              <Pressable onPress={() => setComingSoon('save')} accessibilityRole="button" hitSlop={6} style={styles.secondaryButton}>
-                <Text style={styles.secondaryText}>🔖 Save Search</Text>
+              <Pressable onPress={() => void saveCurrentSearch(false)} disabled={saving} accessibilityRole="button" hitSlop={6} style={styles.secondaryButton}>
+                <Icon name="bookmark" color={colors.textMuted} size={16} />
+                <Text style={styles.secondaryText}>Save Search</Text>
               </Pressable>
-              <Pressable onPress={() => setComingSoon('alerts')} accessibilityRole="button" hitSlop={6} style={styles.secondaryButton}>
-                <Text style={styles.secondaryText}>🔔 Get Alerts</Text>
+              <Pressable onPress={() => void saveCurrentSearch(true)} disabled={saving} accessibilityRole="button" hitSlop={6} style={styles.secondaryButton}>
+                <Icon name="bell" color={colors.textMuted} size={16} />
+                <Text style={styles.secondaryText}>Get Alerts</Text>
               </Pressable>
               {hasFilters && (
                 <Pressable onPress={clearFilters} accessibilityRole="button" hitSlop={6} style={styles.secondaryButton}>
@@ -280,6 +367,17 @@ export default function SearchScreen() {
       />
 
       {/* Filter sheets */}
+      <StateSheet
+        visible={openFilter === 'state'}
+        selected={stateFilter}
+        onClose={() => setOpenFilter(null)}
+        onApply={(value) => {
+          setStateFilter(value);
+          setOpenFilter(null);
+          void fetchListings({ state: value, page: 1 });
+        }}
+      />
+
       <LocationSheet
         visible={openFilter === 'location'}
         initial={cityFilter}
@@ -339,7 +437,7 @@ function FilterPill({ label, activeLabel, onPress }: { label: string; activeLabe
       <Text style={[styles.filterText, active && styles.filterTextActive]} numberOfLines={1}>
         {activeLabel ?? label}
       </Text>
-      <Text style={[styles.chevron, active && styles.filterTextActive]}>v</Text>
+      <Icon name="chevronDown" color={active ? colors.trustBlue : colors.textMuted} size={18} />
     </Pressable>
   );
 }
@@ -348,14 +446,51 @@ function FilterPill({ label, activeLabel, onPress }: { label: string; activeLabe
 // A bottom-sheet stand-in for the web's small popover filters, so the same
 // "type a value, press Apply" interaction works on a touch screen.
 function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: spacing.xxl + bottom }]}>
         <Text style={styles.sheetTitle}>{title}</Text>
         {children}
       </View>
     </Modal>
+  );
+}
+
+// A short list of popular places first; "See all states" opens the full list.
+function StateSheet({
+  visible,
+  selected,
+  onClose,
+  onApply,
+}: {
+  visible: boolean;
+  selected: string;
+  onClose: () => void;
+  onApply: (value: string) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    if (!visible) setShowAll(false);
+  }, [visible]);
+
+  const states = showAll ? NIGERIAN_STATES : POPULAR_STATES;
+
+  return (
+    <Sheet visible={visible} title={showAll ? 'All states in Nigeria' : 'State'} onClose={onClose}>
+      <ScrollView style={styles.stateList} contentContainerStyle={styles.typeOptions}>
+        <TypeOption label="Any state" active={selected === ''} onPress={() => onApply('')} />
+        {states.map((state) => (
+          <TypeOption key={state} label={stateLabel(state)} active={selected === state} onPress={() => onApply(state)} />
+        ))}
+      </ScrollView>
+      {!showAll && (
+        <Pressable onPress={() => setShowAll(true)} accessibilityRole="button" style={styles.sheetDismiss}>
+          <Text style={styles.seeAllText}>See all states</Text>
+        </Pressable>
+      )}
+    </Sheet>
   );
 }
 
@@ -479,31 +614,24 @@ function ComingSoonSheet({
   onClose,
   onListProperty,
 }: {
-  kind: null | 'international' | 'save' | 'alerts';
+  kind: null | 'international';
   onClose: () => void;
   onListProperty: () => void;
 }) {
-  const copy: Record<'international' | 'save' | 'alerts', { title: string; body: string }> = {
+  const copy = {
     international: {
       title: 'International listings — coming soon 🌍',
       body: "We're onboarding verified agents outside Nigeria. Until then, search Nigerian properties — our listing base is growing city by city.",
     },
-    save: {
-      title: 'Save Search — coming soon',
-      body: 'Soon you’ll be able to save a search and come back to it later.',
-    },
-    alerts: {
-      title: 'Get Alerts — coming soon',
-      body: 'Soon we’ll email you when a property matching your search is listed.',
-    },
   };
 
   const active = kind !== null;
+  const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible={active} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       {active && (
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: spacing.xxl + bottom }]}>
           <Text style={styles.sheetTitle}>{copy[kind].title}</Text>
           <Text style={styles.sheetBody}>{copy[kind].body}</Text>
           {kind === 'international' && (
@@ -528,17 +656,26 @@ const styles = StyleSheet.create({
   heroBody: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22, marginBottom: spacing.sm },
   searchBox: {
     width: '100%',
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: colors.emerald,
     backgroundColor: colors.card,
     borderRadius: radius.lg,
     paddingTop: spacing.md,
-    paddingLeft: 34,
+    paddingLeft: 40,
     paddingRight: spacing.md,
     paddingBottom: 60,
   },
-  searchIcon: { position: 'absolute', left: spacing.md, top: spacing.md, fontSize: 16 },
-  searchInput: { minHeight: 90, fontSize: 15, color: colors.text, lineHeight: 22 },
+  searchIcon: { position: 'absolute', left: spacing.md, top: spacing.md },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  searchInput: {
+    minHeight: 90,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.text,
+    // Android adds its own padding, which pushed the text below the icon.
+    padding: 0,
+    includeFontPadding: false,
+  },
   searchButtonWrap: { position: 'absolute', right: spacing.md, bottom: spacing.md },
   searchButton: {
     backgroundColor: colors.trustBlue,
@@ -549,7 +686,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   searchButtonText: { color: colors.white, fontWeight: '700', fontSize: 13 },
-  filterRow: { gap: spacing.sm, paddingBottom: spacing.sm },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.md },
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -566,7 +703,6 @@ const styles = StyleSheet.create({
   filterPillGated: { opacity: 0.9 },
   filterText: { fontSize: 13, fontWeight: '600', color: colors.text },
   filterTextActive: { color: colors.trustBlue },
-  chevron: { fontSize: 10, color: colors.textMuted, marginTop: 2 },
   soonBadge: { backgroundColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 1 },
   soonText: { fontSize: 9, fontWeight: '800', color: '#3b2f00' },
   secondaryRow: {
@@ -578,7 +714,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     marginBottom: spacing.lg,
   },
-  secondaryButton: { paddingVertical: 2 },
+  secondaryButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
   secondaryText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   resultsHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.lg },
   resultsTitle: { fontSize: 19, fontWeight: '700', color: colors.text },
@@ -641,6 +777,8 @@ const styles = StyleSheet.create({
   sheetApplyText: { color: colors.white, fontWeight: '700', fontSize: 14 },
   sheetDismiss: { alignItems: 'center', paddingVertical: 6 },
   sheetDismissText: { fontSize: 14, color: colors.textMuted },
+  stateList: { maxHeight: 360, flexGrow: 0 },
+  seeAllText: { fontSize: 14, fontWeight: '700', color: colors.emeraldDark },
   typeOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   typeOption: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   typeOptionActive: { backgroundColor: colors.trustBlue, borderColor: colors.trustBlue },

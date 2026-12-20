@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
@@ -5,6 +6,7 @@ import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { AuthField, PasswordField } from '@/components/AuthField';
 import { Banner, Button } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { colors, radius, spacing } from '@/theme';
 
 type Role = 'agent' | 'agency' | 'owner';
@@ -27,6 +29,7 @@ const REGISTER_COPY: Record<Role, { heading: string; button: string }> = {
 // page. Same hero copy, same role switcher, same fields and the same
 // role-dependent labels ("Agency Name" required for agencies).
 export default function RegisterScreen() {
+  const { bottom } = useSafeAreaInsets();
   const router = useRouter();
   const { login } = useAuth();
   const [role, setRole] = useState<Role>('agent');
@@ -52,7 +55,7 @@ export default function RegisterScreen() {
 
     setSubmitting(true);
     try {
-      const { token } = await api.register({
+      const { token, user } = await api.register({
         email: email.trim().toLowerCase(),
         password,
         name: name.trim(),
@@ -61,7 +64,7 @@ export default function RegisterScreen() {
         businessName: businessName.trim() || undefined,
         primaryLocation: primaryLocation.trim() || undefined,
       });
-      await login(token);
+      await login(token, user);
       // Web goes to /verify-email straight after registering — same here,
       // since the email is now unverified.
       router.replace('/(auth)/verify-email');
@@ -83,10 +86,9 @@ export default function RegisterScreen() {
           <View style={styles.heroOverlay} />
           <View style={styles.heroGlowGreen} />
 
-          <View style={styles.heroContent}>
+          <View style={[styles.heroContent, { paddingBottom: spacing.lg + bottom }]}>
             <View style={styles.brandRow}>
-              <Text style={styles.brandIcon}>🏠</Text>
-              <Text style={styles.brandName}>EstateAI</Text>
+              <Logo height={32} onDark />
             </View>
 
             <Text style={styles.heroHeading}>List Your Property Where Global Buyers Are Already Searching</Text>
@@ -213,8 +215,6 @@ const styles = StyleSheet.create({
   },
   heroContent: { padding: spacing.lg, paddingTop: spacing.xxl + spacing.lg, gap: spacing.md },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  brandIcon: { fontSize: 20 },
-  brandName: { fontSize: 20, fontWeight: '700', color: colors.white },
   heroHeading: { fontSize: 27, fontWeight: '800', color: colors.white, lineHeight: 34, letterSpacing: -0.5, marginTop: spacing.sm },
   heroBody: { fontSize: 14, lineHeight: 21, color: '#bec6e0' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginVertical: spacing.xs },

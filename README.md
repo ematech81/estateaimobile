@@ -28,7 +28,7 @@ npx expo-doctor    # dependency/config health check
 
 ```
 src/app/            routes (expo-router — every file here is a screen)
-  index.tsx         entry gate: decides (tabs) vs (auth) after the keystore read
+  (tabs)/index      start screen: public search, open to guests
   (auth)/           login, register, verify-email
   (tabs)/           search, dashboard, new (centre action), performance, account
   property/[id]     property detail + contact reveal

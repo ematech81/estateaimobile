@@ -15,13 +15,21 @@ export type PropertyType =
   | 'commercial'
   | 'other';
 export type PricePeriod = 'yearly' | 'monthly' | 'one_time' | 'nightly';
-export type PropertyStatus = 'draft' | 'pending_review' | 'active' | 'inactive';
+export type PropertyStatus = 'draft' | 'pending_review' | 'active' | 'inactive' | 'rejected';
 export type UnavailableReason = 'sold' | 'rented' | 'withdrawn' | 'removed';
 
 export interface PropertyPrice {
   amount: number;
   currency: string;
   period: PricePeriod;
+}
+
+// Charges on top of the price. Only `other` applies when not renting.
+export interface PropertyFees {
+  agency?: number;
+  legal?: number;
+  caution?: number;
+  other?: number;
 }
 
 export interface PropertyLocation {
@@ -47,6 +55,7 @@ export interface ListingDraft {
   listingType: ListingType | null;
   propertyType: PropertyType | null;
   price: { amount: number | null; currency: string | null; period: PricePeriod | null };
+  fees?: Partial<Record<keyof PropertyFees, number | null>> | null;
   location: {
     country: string | null;
     state: string | null;
@@ -68,6 +77,7 @@ export interface CreateListingInput {
   listingType: ListingType;
   propertyType: PropertyType;
   price: PropertyPrice;
+  fees?: PropertyFees;
   location: PropertyLocation;
   specifications: PropertySpecifications;
   media: string[];
@@ -79,6 +89,7 @@ export interface Property extends CreateListingInput {
   status: PropertyStatus;
   unavailableReason?: UnavailableReason;
   unavailableAt?: string;
+  rejectionReason?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

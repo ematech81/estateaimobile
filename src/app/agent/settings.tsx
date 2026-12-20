@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -14,13 +15,14 @@ import { colors, radius, spacing } from '@/theme';
 const DELETE_CONFIRM_PHRASE = 'delete my account';
 
 export default function SettingsScreen() {
+  const { bottom } = useSafeAreaInsets();
   const router = useRouter();
   const { user, setUser, logout } = useAuth();
   const toast = useToast();
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]} keyboardShouldPersistTaps="handled">
         <EmailPreferences user={user} setUser={setUser} toast={toast} />
         <PasswordSection toast={toast} />
         <DangerZone

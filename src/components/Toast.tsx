@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '@/theme';
 
 // Lightweight feedback banner that slides in above the tab bar. Native
@@ -11,6 +12,7 @@ const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'success' | 'error' } | null>(null);
+  const { bottom } = useSafeAreaInsets();
   const opacity = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -35,7 +37,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <Animated.View
           pointerEvents="none"
           accessibilityLiveRegion="polite"
-          style={[styles.toast, toneStyle(toast.tone), { opacity }]}
+          style={[styles.toast, toneStyle(toast.tone), { opacity, bottom: 84 + bottom }]}
         >
           <Text style={styles.text}>{toast.message}</Text>
         </Animated.View>
@@ -61,7 +63,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
-    bottom: 84,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,

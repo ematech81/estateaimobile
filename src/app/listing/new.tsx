@@ -1,122 +1,32 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { Banner, Button, Field } from '@/components/ui';
-import { PROPERTY_TYPES, LISTING_TYPES, PRICE_PERIODS } from '@/lib/listingForm';
-import { propertyTypeLabel, listingTypeLabel } from '@/lib/format';
+import { Banner, Button } from '@/components/ui';
+import { useToast } from '@/components/Toast';
+import { REVIEW_NOTICE } from '@/lib/listingForm';
+import { uploadPhotos } from '@/lib/upload';
+import { FormFields, blankForm, draftToForm, toCreateInput, validate, type FormState } from '@/components/ListingForm';
 import { colors, radius, spacing } from '@/theme';
-import type { CreateListingInput, ListingDraft, ListingType, PricePeriod, PropertyType } from '@/types/property';
 
 type Mode = 'ai' | 'manual';
 type Step = 'input' | 'review';
 
-interface FormState {
-  title: string;
-  description: string;
-  listingType: ListingType | '';
-  propertyType: PropertyType | '';
-  priceAmount: string;
-  pricePeriod: PricePeriod | '';
-  state: string;
-  city: string;
-  district: string;
-  address: string;
-  bedrooms: string;
-  bathrooms: string;
-  sizeSqm: string;
-  amenities: string;
-}
-
-// Local-only for now: International listing creation is gated behind the
-// "Coming soon" tab, so country/currency are fixed rather than collected.
-const COUNTRY = 'Nigeria';
-const CURRENCY = 'NGN';
-
-const blankForm: FormState = {
-  title: '',
-  description: '',
-  listingType: '',
-  propertyType: '',
-  priceAmount: '',
-  pricePeriod: '',
-  state: '',
-  city: '',
-  district: '',
-  address: '',
-  bedrooms: '',
-  bathrooms: '',
-  sizeSqm: '',
-  amenities: '',
-};
-
-function draftToForm(draft: ListingDraft): FormState {
-  return {
-    title: draft.title ?? '',
-    description: draft.description ?? '',
-    listingType: draft.listingType ?? '',
-    propertyType: draft.propertyType ?? '',
-    priceAmount: draft.price.amount?.toString() ?? '',
-    pricePeriod: draft.price.period ?? '',
-    state: draft.location.state ?? '',
-    city: draft.location.city ?? '',
-    district: draft.location.district ?? '',
-    address: draft.location.address ?? '',
-    bedrooms: draft.specifications.bedrooms?.toString() ?? '',
-    bathrooms: draft.specifications.bathrooms?.toString() ?? '',
-    sizeSqm: draft.specifications.sizeSqm?.toString() ?? '',
-    amenities: draft.specifications.amenities.join(', '),
-  };
-}
-
-function validate(form: FormState): string | null {
-  if (!form.title.trim()) return 'Title is required.';
-  if (!form.description.trim()) return 'Description is required.';
-  if (!form.listingType) return 'Please select a listing type.';
-  if (!form.propertyType) return 'Please select a property type.';
-  if (!form.priceAmount || Number(form.priceAmount) <= 0) return 'Please enter a valid price.';
-  if (!form.pricePeriod) return 'Please select a price period.';
-  if (!form.city.trim()) return 'City is required.';
-  return null;
-}
-
-function toCreateInput(form: FormState): CreateListingInput {
-  return {
-    title: form.title.trim(),
-    description: form.description.trim(),
-    listingType: form.listingType as ListingType,
-    propertyType: form.propertyType as PropertyType,
-    price: { amount: Number(form.priceAmount), currency: CURRENCY, period: form.pricePeriod as PricePeriod },
-    location: {
-      country: COUNTRY,
-      state: form.state.trim() || undefined,
-      city: form.city.trim(),
-      district: form.district.trim() || undefined,
-      address: form.address.trim() || undefined,
-    },
-    specifications: {
-      bedrooms: form.bedrooms ? Number(form.bedrooms) : undefined,
-      bathrooms: form.bathrooms ? Number(form.bathrooms) : undefined,
-      sizeSqm: form.sizeSqm ? Number(form.sizeSqm) : undefined,
-      amenities: form.amenities.split(',').map((a) => a.trim()).filter(Boolean),
-    },
-    // Photos are added from the web dashboard for now — the mobile uploader
-    // (expo-image-picker + Cloudinary) is the next milestone.
-    media: [],
-  };
-}
-
 export default function NewListingScreen() {
+  const { bottom } = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const [mode, setMode] = useState<Mode>('ai');
+  const toast = useToast();
+  const [mode, setMode] = useState<Mode>('manual');
   const [step, setStep] = useState<Step>('input');
   const [rawText, setRawText] = useState('');
   const [form, setForm] = useState<FormState>(blankForm);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -126,7 +36,7 @@ export default function NewListingScreen() {
     setMode(next);
     setError(null);
     setStep('input');
-    setForm(next === 'manual' ? blankForm : blankForm);
+    setForm(blankForm);
   }
 
   async function handleGenerate() {
@@ -134,7 +44,7 @@ export default function NewListingScreen() {
     setGenerating(true);
     try {
       const { draft } = await api.generateListingDraft(rawText);
-      setForm(draftToForm(draft));
+      setForm((prev) => ({ ...draftToForm(draft), photos: prev.photos }));
       setStep('review');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not generate a draft');
@@ -153,21 +63,36 @@ export default function NewListingScreen() {
     setStep('review');
   }
 
-  async function handlePublish() {
+  function handleSend() {
     const problem = validate(form);
     if (problem) {
       setError(problem);
       return;
     }
+    Alert.alert('Send for review?', REVIEW_NOTICE, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send for review', onPress: () => void publish() },
+    ]);
+  }
+
+  async function publish() {
     setError(null);
     setSubmitting(true);
     try {
-      await api.createListing(toCreateInput(form));
+      const photos = await uploadPhotos(
+        form.photos,
+        (current, total) => setProgress(`Uploading photo ${current} of ${total}…`),
+        (local, url) => setForm((prev) => ({ ...prev, photos: prev.photos.map((p) => (p === local ? url : p)) })),
+      );
+      setProgress(null);
+      await api.createListing(toCreateInput({ ...form, photos }));
+      toast.show('Sent for review. We will check it within 24 hours.', 'success');
       // Back to the dashboard tab, where the new listing now appears.
-      router.replace('/(tabs)/dashboard');
+      router.dismissTo('/(tabs)/dashboard');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not publish this listing');
     } finally {
+      setProgress(null);
       setSubmitting(false);
     }
   }
@@ -177,6 +102,7 @@ export default function NewListingScreen() {
       <View style={styles.centre}>
         <Text style={styles.centreText}>Sign in to list a property.</Text>
         <Button label="Sign in" onPress={() => router.push('/(auth)/login')} />
+        <Button label="Create an agent account" variant="secondary" onPress={() => router.push('/(auth)/register')} />
       </View>
     );
   }
@@ -185,7 +111,7 @@ export default function NewListingScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.stepper}>
           <StepDot index={1} label={mode === 'ai' ? 'Input' : 'Details'} active={!reviewing} done={reviewing} />
           <View style={styles.stepLine} />
@@ -212,8 +138,8 @@ export default function NewListingScreen() {
         {!reviewing && (
           <>
             <View style={styles.modeRow}>
-              <ModeButton label="✨ AI-assisted" active={mode === 'ai'} onPress={() => selectMode('ai')} />
               <ModeButton label="📝 Manual entry" active={mode === 'manual'} onPress={() => selectMode('manual')} />
+              <ModeButton label="✨ AI-assisted" active={mode === 'ai'} onPress={() => selectMode('ai')} />
             </View>
 
             {mode === 'ai' ? (
@@ -242,131 +168,19 @@ export default function NewListingScreen() {
 
         {reviewing && (
           <>
-            <Banner tone="info" message="Check what was filled in. Anything the AI couldn't find is blank — please complete it." />
+            <Banner tone="info" message={mode === 'ai' ? "Check what was filled in. Anything the AI couldn't find is blank — please complete it." : 'Check your details, then send it for review.'} />
             <FormFields form={form} update={update} />
+            <Banner tone="info" message={REVIEW_NOTICE} />
+            {progress ? <Text style={styles.aiHint}>{progress}</Text> : null}
+            {error ? <Banner message={error} /> : null}
             <View style={styles.reviewActions}>
               <Button label="Back" variant="secondary" onPress={() => setStep('input')} style={{ flex: 1 }} />
-              <Button label="Publish listing" onPress={handlePublish} loading={submitting} style={{ flex: 1 }} />
+              <Button label="Send for Review" onPress={handleSend} loading={submitting} style={{ flex: 1 }} />
             </View>
           </>
         )}
       </ScrollView>
     </KeyboardAvoidingView>
-  );
-}
-
-function FormFields({ form, update }: { form: FormState; update: <K extends keyof FormState>(k: K, v: FormState[K]) => void }) {
-  return (
-    <View style={{ gap: spacing.lg }}>
-      <Field label="Title">
-        <TextInput value={form.title} onChangeText={(v) => update('title', v)} placeholder="3 bedroom duplex, Lekki Phase 1" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <Field label="Description">
-        <TextInput
-          value={form.description}
-          onChangeText={(v) => update('description', v)}
-          multiline
-          textAlignVertical="top"
-          style={[styles.input, styles.textareaSmall]}
-        />
-      </Field>
-
-      <Field label="Listing type">
-        <OptionRow
-          options={LISTING_TYPES.map((t) => ({ value: t, label: listingTypeLabel(t) }))}
-          selected={form.listingType}
-          onSelect={(v) => update('listingType', v as ListingType)}
-        />
-      </Field>
-
-      <Field label="Property type">
-        <OptionRow
-          options={PROPERTY_TYPES.map((t) => ({ value: t, label: propertyTypeLabel(t) }))}
-          selected={form.propertyType}
-          onSelect={(v) => update('propertyType', v as PropertyType)}
-        />
-      </Field>
-
-      <Field label="Price (₦)">
-        <TextInput value={form.priceAmount} onChangeText={(v) => update('priceAmount', v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="8000000" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <Field label="Price period">
-        <OptionRow
-          options={PRICE_PERIODS.map((p) => ({ value: p, label: p === 'one_time' ? 'one-off' : p }))}
-          selected={form.pricePeriod}
-          onSelect={(v) => update('pricePeriod', v as PricePeriod)}
-        />
-      </Field>
-
-      <Field label="City">
-        <TextInput value={form.city} onChangeText={(v) => update('city', v)} placeholder="Lagos" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <Field label="Area / district (optional)">
-        <TextInput value={form.district} onChangeText={(v) => update('district', v)} placeholder="Lekki Phase 1" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <Field label="State (optional)">
-        <TextInput value={form.state} onChangeText={(v) => update('state', v)} placeholder="Lagos" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <Field label="Street address (optional)">
-        <TextInput value={form.address} onChangeText={(v) => update('address', v)} placeholder="12 Admiralty Way" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-
-      <View style={styles.triple}>
-        <View style={{ flex: 1 }}>
-          <Field label="Bedrooms">
-            <TextInput value={form.bedrooms} onChangeText={(v) => update('bedrooms', v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="3" placeholderTextColor="#8b8d95" style={styles.input} />
-          </Field>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Field label="Bathrooms">
-            <TextInput value={form.bathrooms} onChangeText={(v) => update('bathrooms', v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="4" placeholderTextColor="#8b8d95" style={styles.input} />
-          </Field>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Field label="Size (sqm)">
-            <TextInput value={form.sizeSqm} onChangeText={(v) => update('sizeSqm', v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="250" placeholderTextColor="#8b8d95" style={styles.input} />
-          </Field>
-        </View>
-      </View>
-
-      <Field label="Amenities (comma separated)">
-        <TextInput value={form.amenities} onChangeText={(v) => update('amenities', v)} placeholder="BQ, pool, parking, 24/7 security" placeholderTextColor="#8b8d95" style={styles.input} />
-      </Field>
-    </View>
-  );
-}
-
-function OptionRow({
-  options,
-  selected,
-  onSelect,
-}: {
-  options: { value: string; label: string }[];
-  selected: string;
-  onSelect: (value: string) => void;
-}) {
-  return (
-    <View style={styles.options}>
-      {options.map((o) => {
-        const active = o.value === selected;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onSelect(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: active }}
-            style={[styles.option, active && styles.optionActive]}
-          >
-            <Text style={[styles.optionText, active && styles.optionTextActive]}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -420,24 +234,6 @@ const styles = StyleSheet.create({
   aiBox: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   aiTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   textarea: { minHeight: 130, fontSize: 15, color: colors.text, lineHeight: 22 },
-  textareaSmall: { minHeight: 100 },
   aiHint: { fontSize: 12, color: colors.textMuted },
-  input: {
-    minHeight: 46,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-    color: colors.text,
-  },
-  triple: { flexDirection: 'row', gap: spacing.sm },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  option: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  optionActive: { backgroundColor: colors.trustBlue, borderColor: colors.trustBlue },
-  optionText: { fontSize: 12, fontWeight: '600', color: colors.textMuted, textTransform: 'capitalize' },
-  optionTextActive: { color: colors.white },
   reviewActions: { flexDirection: 'row', gap: spacing.sm },
 });

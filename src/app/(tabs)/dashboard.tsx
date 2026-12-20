@@ -1,6 +1,9 @@
+import { headlinePrice } from '@/lib/listingForm';
+import { formatMoney } from '@/lib/format';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -25,7 +28,8 @@ import type { Property } from '@/types/property';
 // language (Live / Pending / Sold / Rented / Unavailable / Removed).
 const STATUS_META: Record<Property['status'], { label: string; icon: string; tone: 'good' | 'warn' | 'muted' | 'bad' }> = {
   active: { label: 'Live', icon: '●', tone: 'good' },
-  pending_review: { label: 'Pending', icon: '◔', tone: 'warn' },
+  pending_review: { label: 'In review', icon: '◔', tone: 'warn' },
+  rejected: { label: 'Rejected', icon: '✕', tone: 'bad' },
   draft: { label: 'Draft', icon: '✎', tone: 'muted' },
   inactive: { label: 'Unavailable', icon: '◌', tone: 'bad' },
 };
@@ -74,16 +78,40 @@ export default function DashboardScreen() {
   }
 
   async function toggleAvailability(listing: Property) {
-    const nextAvailable = listing.status !== 'active';
+    const nextAvailable = listing.status === 'inactive';
     try {
       const res = nextAvailable
         ? await api.setListingAvailability(listing._id, { available: true })
         : await api.setListingAvailability(listing._id, { available: false, reason: 'withdrawn' });
       setListings((prev) => prev?.map((l) => (l._id === listing._id ? res.listing : l)) ?? prev);
-      toast.show(nextAvailable ? 'Listing is live again' : 'Listing withdrawn', 'success');
+      const restored = res.listing.status === 'pending_review' ? 'Sent for review' : 'Listing is live again';
+      toast.show(nextAvailable ? restored : 'Listing withdrawn', 'success');
     } catch (err) {
       toast.show(err instanceof ApiClientError ? err.message : 'Could not update this listing', 'error');
     }
+  }
+
+  function confirmDelete(listing: Property) {
+    Alert.alert(
+      'Delete this listing?',
+      `“${listing.title}” and its view statistics will be removed for good. It still counts toward this month’s listing limit. To only hide it, use Withdraw instead.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.deleteListing(listing._id);
+              setListings((prev) => prev?.filter((l) => l._id !== listing._id) ?? prev);
+              toast.show('Listing deleted', 'success');
+            } catch (err) {
+              toast.show(err instanceof ApiClientError ? err.message : 'Could not delete this listing', 'error');
+            }
+          },
+        },
+      ],
+    );
   }
 
   async function verifyEmailNow() {
@@ -197,6 +225,8 @@ export default function DashboardScreen() {
               key={listing._id}
               listing={listing}
               onToggle={() => void toggleAvailability(listing)}
+              onDelete={() => confirmDelete(listing)}
+              onEdit={() => router.push({ pathname: '/listing/edit/[id]', params: { id: listing._id } })}
               onOpen={() => router.push(`/property/${listing._id}`)}
             />
           ))}
@@ -216,7 +246,19 @@ export default function DashboardScreen() {
   );
 }
 
-function AgentListingCard({ listing, onToggle, onOpen }: { listing: Property; onToggle: () => void; onOpen: () => void }) {
+function AgentListingCard({
+  listing,
+  onToggle,
+  onEdit,
+  onDelete,
+  onOpen,
+}: {
+  listing: Property;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onOpen: () => void;
+}) {
   const base = STATUS_META[listing.status];
   const label = listing.status === 'inactive' ? UNAVAILABLE_LABEL[listing.unavailableReason ?? 'withdrawn'] : base.label;
   const photo = listing.media[0];
@@ -247,20 +289,39 @@ function AgentListingCard({ listing, onToggle, onOpen }: { listing: Property; on
 
       <View style={styles.listingBody}>
         <Text style={styles.listingPrice}>
-          {listing.price.currency} {listing.price.amount.toLocaleString()}
+          {formatMoney(headlinePrice(listing).amount, listing.price.currency)}
         </Text>
         <Text style={styles.listingTitle} numberOfLines={2}>
           {listing.title}
         </Text>
+
+        {listing.status === 'rejected' ? (
+          <View style={styles.reason}>
+            <Text style={styles.reasonTitle}>Why it was rejected</Text>
+            <Text style={styles.reasonText}>{listing.rejectionReason}</Text>
+          </View>
+        ) : listing.status === 'pending_review' ? (
+          <Text style={styles.listingMeta}>Waiting for approval, usually within 24 hours.</Text>
+        ) : null}
 
         <View style={styles.listingFooter}>
           <Text style={styles.listingMeta} numberOfLines={1}>
             {listing.location.city} · {new Date(listing.createdAt).toLocaleDateString()}
           </Text>
           <View style={styles.listingActions}>
-            <Pressable onPress={onToggle} accessibilityRole="button" hitSlop={8} style={styles.actionButton}>
-              <Text style={styles.actionButtonText}>{listing.status === 'active' ? 'Withdraw' : 'Republish'}</Text>
+            <Pressable onPress={onEdit} accessibilityRole="button" hitSlop={8} style={styles.actionButton}>
+              <Text style={styles.actionButtonText}>{listing.status === 'rejected' ? 'Fix and resend' : 'Edit'}</Text>
             </Pressable>
+            {listing.status !== 'rejected' && (
+              <Pressable onPress={onToggle} accessibilityRole="button" hitSlop={8} style={styles.actionButton}>
+                <Text style={styles.actionButtonText}>{listing.status === 'inactive' ? 'Republish' : 'Withdraw'}</Text>
+              </Pressable>
+            )}
+            {listing.unavailableReason !== 'removed' && (
+              <Pressable onPress={onDelete} accessibilityRole="button" hitSlop={8} style={[styles.actionButton, styles.deleteButton]}>
+                <Text style={[styles.actionButtonText, { color: colors.error }]}>Delete</Text>
+              </Pressable>
+            )}
           </View>
         </View>
       </View>
@@ -321,18 +382,19 @@ const styles = StyleSheet.create({
   listingPrice: { fontSize: 18, fontWeight: '800', color: colors.text },
   listingTitle: { fontSize: 14, color: colors.textMuted },
   listingFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: spacing.sm,
     marginTop: spacing.sm,
     gap: spacing.sm,
   },
-  listingMeta: { fontSize: 12, color: colors.textMuted, flex: 1 },
+  listingMeta: { fontSize: 12, color: colors.textMuted },
+  reason: { marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.errorBg, gap: 2 },
+  reasonTitle: { fontSize: 13, fontWeight: '800', color: colors.error },
+  reasonText: { fontSize: 13, lineHeight: 19, color: colors.text },
   listingActions: { flexDirection: 'row', gap: spacing.sm },
   actionButton: { paddingHorizontal: spacing.md, paddingVertical: 7, borderRadius: radius.md, backgroundColor: colors.surfaceLow },
+  deleteButton: { backgroundColor: colors.errorBg, marginLeft: 'auto' },
   actionButtonText: { fontSize: 12, fontWeight: '700', color: colors.trustBlue },
   verifyBanner: {
     backgroundColor: '#fdf6e3',

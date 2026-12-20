@@ -1,57 +1,68 @@
-import { Text, type ColorValue } from 'react-native';
+import { StyleSheet, View, type ColorValue } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
-import { colors } from '@/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from '@/components/Icon';
+import { Logo } from '@/components/Logo';
+import { colors, radius } from '@/theme';
 
 // Bottom navigation for the signed-in agent app. Four destinations mirror
 // the web sidebar's primary set (Dashboard / Listings / Performance /
-// Analytics), with Profile+Settings folded into "Account". "New listing" is
-// a raised centre button — on mobile the single most common action deserves
-// one thumb-reachable tap, which the web's sidebar CTA can't offer.
-function TabIcon({ icon, color }: { icon: string; color: ColorValue }) {
-  // `color` from expo-router is a ColorValue that can be null before the tab
-  // bar resolves a tint — fall back to the inactive tint in that case.
-  const resolved = typeof color === 'string' ? color : colors.textMuted;
-  return <Text style={{ fontSize: 20, color: resolved, opacity: resolved === colors.textMuted ? 0.65 : 1 }}>{icon}</Text>;
+// Analytics), with Profile+Settings folded into "Account". "Listing" is a
+// centre button: the most common action is one thumb-reachable tap away.
+function TabIcon({ name, color, focused }: { name: IconName; color: ColorValue; focused: boolean }) {
+  // The filled pill behind the icon marks the active tab.
+  return (
+    <View style={[styles.iconPill, focused && styles.iconPillActive]}>
+      <Icon name={name} color={color} size={22} />
+    </View>
+  );
 }
 
 export default function TabsLayout() {
   const router = useRouter();
+  // The phone's own navigation buttons sit under the app, so the bar must
+  // grow by the bottom inset or they are drawn on top of it.
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
         headerShadowVisible: false,
         headerTintColor: colors.text,
-        tabBarActiveTintColor: colors.trustBlue,
+        tabBarActiveTintColor: colors.emeraldDark,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: 64,
-          paddingBottom: 8,
+          height: 68 + bottom,
+          paddingBottom: 8 + bottom,
           paddingTop: 6,
         },
+        tabBarIconStyle: { width: 56, height: 30 },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Search',
-          headerTitle: 'EstateAI',
-          tabBarIcon: ({ color }) => <TabIcon icon="🔍" color={color} />,
+          headerTitle: () => <Logo height={30} />,
+          tabBarIcon: (props) => <TabIcon name="search" {...props} />,
         }}
       />
       <Tabs.Screen
         name="dashboard"
-        options={{ title: 'Dashboard', tabBarIcon: ({ color }) => <TabIcon icon="📊" color={color} /> }}
+        options={{ title: 'Dashboard', tabBarIcon: (props) => <TabIcon name="dashboard" {...props} /> }}
       />
       <Tabs.Screen
         name="new"
         options={{
-          title: '',
-          tabBarLabel: () => null,
-          tabBarIcon: () => <Text style={{ fontSize: 22, marginTop: -2 }}>➕</Text>,
+          title: 'Listing',
+          tabBarIcon: () => (
+            <View style={styles.addButton}>
+              <Icon name="add" color={colors.white} size={24} />
+            </View>
+          ),
           tabBarAccessibilityLabel: 'List a new property',
         }}
         listeners={() => ({
@@ -65,12 +76,25 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="performance"
-        options={{ title: 'Stats', tabBarIcon: ({ color }) => <TabIcon icon="📈" color={color} /> }}
+        options={{ title: 'Stats', tabBarIcon: (props) => <TabIcon name="stats" {...props} /> }}
       />
       <Tabs.Screen
         name="account"
-        options={{ title: 'Account', tabBarIcon: ({ color }) => <TabIcon icon="👤" color={color} /> }}
+        options={{ title: 'Account', tabBarIcon: (props) => <TabIcon name="account" {...props} /> }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconPill: { width: 56, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  iconPillActive: { backgroundColor: '#d1f4e4' },
+  addButton: {
+    width: 44,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.emeraldDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

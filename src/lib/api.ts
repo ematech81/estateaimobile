@@ -52,7 +52,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     // Only treat 401 as "session expired" when we actually sent a token — a
     // 401 from /auth/login (wrong password) must not trigger a sign-out.
-    if (res.status === 401 && token) onUnauthorized?.();
+    // Nor must a mistyped current password when changing password.
+    if (res.status === 401 && token && path !== '/users/me/password') onUnauthorized?.();
     throw new ApiClientError(body.message ?? 'Request failed', res.status);
   }
   return body as T;
@@ -104,8 +105,24 @@ export interface MyAnalytics {
   listingsByMonth: { month: string; count: number }[];
 }
 
+export interface SavedSearchFilters {
+  q?: string;
+  state?: string;
+  city?: string;
+  propertyType?: PropertyType;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+export interface SavedSearch {
+  _id: string;
+  filters: SavedSearchFilters;
+  alerts: boolean;
+}
+
 export interface SearchParams {
   q?: string;
+  state?: string;
   city?: string;
   limit?: number;
   page?: number;
@@ -135,7 +152,7 @@ export const api = {
     primaryLocation?: string;
   }) => request<AuthResponse>('/auth/register', { method: 'POST', body: JSON.stringify(input) }),
 
-  login: (input: { email: string; password: string }) =>
+  login: (input: { email: string; password: string; rememberMe?: boolean }) =>
     request<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify(input) }),
 
   forgotPassword: (email: string) =>
@@ -178,6 +195,21 @@ export const api = {
   createListing: (input: CreateListingInput) =>
     request<{ listing: Property }>('/listings', { method: 'POST', body: JSON.stringify(input) }),
 
+  updateListing: (id: string, input: Partial<CreateListingInput>) =>
+    request<{ listing: Property }>(`/listings/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+
+  deleteListing: (id: string) => request<Record<string, never>>(`/listings/${id}`, { method: 'DELETE' }),
+
+  getSavedSearches: () => request<{ searches: SavedSearch[] }>('/saved-searches'),
+
+  saveSearch: (input: { filters: SavedSearchFilters; alerts: boolean }) =>
+    request<{ search: SavedSearch }>('/saved-searches', { method: 'POST', body: JSON.stringify(input) }),
+
+  setSavedSearchAlerts: (id: string, alerts: boolean) =>
+    request<{ search: SavedSearch }>(`/saved-searches/${id}`, { method: 'PATCH', body: JSON.stringify({ alerts }) }),
+
+  deleteSavedSearch: (id: string) => request<Record<string, never>>(`/saved-searches/${id}`, { method: 'DELETE' }),
+
   getMyListings: () => request<{ listings: Property[] }>('/listings/mine'),
 
   setListingAvailability: (
@@ -188,6 +220,7 @@ export const api = {
   searchListings: (params: SearchParams = {}) => {
     const query = new URLSearchParams();
     if (params.q) query.set('q', params.q);
+    if (params.state) query.set('state', params.state);
     if (params.city) query.set('city', params.city);
     if (params.limit) query.set('limit', String(params.limit));
     if (params.page) query.set('page', String(params.page));
