@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getVisitorId } from '@/lib/visitor';
 import { Button, Banner } from '@/components/ui';
 import { Icon, type IconName } from '@/components/Icon';
+import { ReportListing } from '@/components/ReportListing';
 import { formatMoney, listingTypeLabel } from '@/lib/format';
 import { FEE_LABELS, feeKeys, headlinePrice } from '@/lib/listingForm';
 import { colors, radius, spacing } from '@/theme';
@@ -253,6 +254,8 @@ export default function PropertyDetailScreen() {
               </View>
             </View>
           )}
+
+          {!offMarket && <ReportListing listingId={listing._id} />}
         </View>
       </ScrollView>
 

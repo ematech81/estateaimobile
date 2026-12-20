@@ -90,11 +90,8 @@ export default function LoginScreen() {
                 autoComplete="password"
                 onSubmitEditing={handleSubmit}
                 action={
-                  // Ported from web, but password reset on mobile isn't built
-                  // yet — it explains instead of pointing at a route that
-                  // doesn't exist here.
                   <Pressable
-                    onPress={() => setError('Password reset is available on the website for now — use "Forgot password?" there.')}
+                    onPress={() => router.push({ pathname: '/(auth)/forgot-password' as never, params: { email } })}
                     accessibilityRole="button"
                     hitSlop={8}
                   >

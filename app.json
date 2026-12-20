@@ -21,6 +21,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "ng.com.estateai.app",
       "adaptiveIcon": {
         "backgroundColor": "#020828",
         "foregroundImage": "./assets/android-icon-foreground.png",

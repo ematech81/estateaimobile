@@ -201,6 +201,9 @@ export const api = {
 
   deleteListing: (id: string) => request<Record<string, never>>(`/listings/${id}`, { method: 'DELETE' }),
 
+  reportListing: (id: string, input: { reason: string; details?: string }) =>
+    request<{ ok: boolean }>(`/listings/${id}/report`, { method: 'POST', body: JSON.stringify(input) }),
+
   getSavedSearches: () => request<{ searches: SavedSearch[] }>('/saved-searches'),
 
   saveSearch: (input: { filters: SavedSearchFilters; alerts: boolean }) =>

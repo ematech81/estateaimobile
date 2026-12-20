@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -10,6 +10,8 @@ import { colors, radius, spacing } from '@/theme';
 // Account hub — the mobile equivalent of the web sidebar's Profile / Settings
 // / Upgrade links plus the top-of-page account identity. Each row pushes the
 // corresponding screen.
+const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://www.estateai.com.ng';
+
 export default function AccountScreen() {
   const router = useRouter();
   const { user, logout, isBootstrapping } = useAuth();
@@ -26,6 +28,7 @@ export default function AccountScreen() {
         </Text>
         <Button label="Sign in" onPress={() => router.push('/(auth)/login')} />
         <Button label="Create an agent account" variant="secondary" onPress={() => router.push('/(auth)/register')} />
+        <LegalLinks />
       </View>
     );
   }
@@ -102,7 +105,21 @@ export default function AccountScreen() {
           router.replace('/(tabs)');
         }}
       />
+      <LegalLinks />
     </ScrollView>
+  );
+}
+
+// Google Play expects the privacy policy to be reachable inside the app.
+function LegalLinks() {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.md }}>
+      {([['Privacy policy', 'privacy'], ['Terms of use', 'terms']] as const).map(([label, path]) => (
+        <Pressable key={path} accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(`${WEB_URL}/${path}`)}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.emeraldDark }}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
