@@ -18,9 +18,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/Icon';
 import { PropertyCard } from '@/components/PropertyCard';
+import { FeaturedCarousel } from '@/components/FeaturedCarousel';
 import { PROPERTY_TYPES } from '@/lib/listingForm';
 import { propertyTypeLabel } from '@/lib/format';
-import { NIGERIAN_STATES, POPULAR_STATES, stateLabel } from '@/lib/states';
+import { NIGERIAN_STATES, POPULAR_STATES, STATE_CAPITALS, stateLabel } from '@/lib/states';
 import { colors, radius, spacing } from '@/theme';
 import type { PropertyType, PublicProperty } from '@/types/property';
 
@@ -51,6 +52,8 @@ export default function SearchScreen() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [searching, setSearching] = useState(true);
+  // Bumped on pull-to-refresh so the featured carousel reloads too.
+  const [refreshCount, setRefreshCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [openFilter, setOpenFilter] = useState<FilterKey>(null);
@@ -187,7 +190,10 @@ export default function SearchScreen() {
         refreshControl={
           <RefreshControl
             refreshing={false}
-            onRefresh={() => void fetchListings({ page: 1 })}
+            onRefresh={() => {
+              setRefreshCount((n) => n + 1);
+              void fetchListings({ page: 1 });
+            }}
             tintColor={colors.trustBlue}
           />
         }
@@ -232,6 +238,9 @@ export default function SearchScreen() {
                 </View>
               </View>
             </View>
+
+            {/* Hidden once someone is searching, so their results come first. */}
+            {!query && !hasFilters && <FeaturedCarousel refreshKey={refreshCount} />}
 
             {/* Filters */}
             <View style={styles.filterRow}>
@@ -482,7 +491,12 @@ function StateSheet({
       <ScrollView style={styles.stateList} contentContainerStyle={styles.typeOptions}>
         <TypeOption label="Any state" active={selected === ''} onPress={() => onApply('')} />
         {states.map((state) => (
-          <TypeOption key={state} label={stateLabel(state)} active={selected === state} onPress={() => onApply(state)} />
+          <TypeOption
+            key={state}
+            label={STATE_CAPITALS[state] ? `${stateLabel(state)} · ${STATE_CAPITALS[state]}` : stateLabel(state)}
+            active={selected === state}
+            onPress={() => onApply(state)}
+          />
         ))}
       </ScrollView>
       {!showAll && (

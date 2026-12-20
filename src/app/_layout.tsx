@@ -23,6 +23,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Screen name="property/[id]" options={{ title: 'Property' }} />
+            <Stack.Screen name="featured" options={{ title: 'Featured properties' }} />
             <Stack.Screen name="listing/new" options={{ title: 'New Listing' }} />
             <Stack.Screen name="listing/edit/[id]" options={{ title: 'Edit Listing' }} />
             <Stack.Screen name="agent/saved-searches" options={{ title: 'Saved searches' }} />

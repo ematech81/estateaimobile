@@ -194,7 +194,7 @@ export default function PropertyDetailScreen() {
             <View style={styles.badges}>
               <Badge text={listingTypeLabel(listing.listingType)} color={colors.trustBlue} />
               {listing.agentVerified && <Badge icon="verified" text="Verified" color={colors.emeraldDark} />}
-              {listing.featured && <Badge icon="star" text="Promoted" color="#8a6d1f" />}
+              {listing.featured && <Badge icon="star" text="Featured Lister" color="#8a6d1f" />}
             </View>
             <View>
               <Text style={styles.price}>{money(headline.amount)}</Text>

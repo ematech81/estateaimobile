@@ -45,7 +45,7 @@ export function PropertyCard({
 
         <View style={styles.badgeColumn}>
           {listing.agentVerified && <Badge icon="✓" text="Verified Listing" tone="green" />}
-          {listing.featured && <Badge icon="★" text="Promoted" tone="gold" />}
+          {listing.featured && <Badge icon="★" text="Featured Lister" tone="gold" />}
         </View>
 
         {isIntl && (

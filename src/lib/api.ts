@@ -121,6 +121,7 @@ export interface SavedSearch {
 }
 
 export interface SearchParams {
+  featured?: boolean;
   q?: string;
   state?: string;
   city?: string;
@@ -220,6 +221,7 @@ export const api = {
   searchListings: (params: SearchParams = {}) => {
     const query = new URLSearchParams();
     if (params.q) query.set('q', params.q);
+    if (params.featured) query.set('featured', 'true');
     if (params.state) query.set('state', params.state);
     if (params.city) query.set('city', params.city);
     if (params.limit) query.set('limit', String(params.limit));
