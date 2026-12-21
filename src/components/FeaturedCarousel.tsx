@@ -29,7 +29,7 @@ export function FeaturedCarousel({ refreshKey }: { refreshKey: number }) {
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>★ Featured properties</Text>
-          <Text style={styles.subtitle}>From our subscribed agents and owners</Text>
+          <Text style={styles.subtitle}>From our Trusted agents and owners</Text>
         </View>
         <Pressable onPress={() => router.push('/featured' as Href)} accessibilityRole="button" hitSlop={8}>
           <Text style={styles.seeAll}>See all</Text>
