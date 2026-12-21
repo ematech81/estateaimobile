@@ -84,6 +84,11 @@ export default function EditListingScreen() {
         price: { ...input.price, currency: listing.price.currency },
         location: { ...listing.location, ...input.location, country: listing.location.country },
       });
+      // The API leaves a rejected listing rejected when nothing was changed.
+      if (saved.status === 'rejected') {
+        setError('Nothing has changed, so it was not sent. Fix the problem above, then send it again.');
+        return;
+      }
       toast.show(saved.status === 'pending_review' ? 'Saved and sent for review' : 'Listing updated', 'success');
       router.back();
     } catch (err) {

@@ -90,6 +90,7 @@ export interface Property extends CreateListingInput {
   unavailableReason?: UnavailableReason;
   unavailableAt?: string;
   rejectionReason?: string;
+  approvalNoticePending?: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

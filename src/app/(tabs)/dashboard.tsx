@@ -144,6 +144,13 @@ export default function DashboardScreen() {
 
   const activeCount = listings?.filter((l) => l.status === 'active').length ?? null;
   const completion = profileCompletionPercent(user);
+  const approved = listings?.filter((l) => l.status === 'active' && l.approvalNoticePending) ?? [];
+
+  function dismissApproval(id: string) {
+    setListings((prev) => prev?.map((l) => (l._id === id ? { ...l, approvalNoticePending: false } : l)) ?? prev);
+    // If this fails the message simply shows again next visit.
+    api.dismissApprovalNotice(id).catch(() => {});
+  }
 
   return (
     <ScrollView
@@ -151,6 +158,23 @@ export default function DashboardScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.trustBlue} />}
     >
+      {approved.map((listing) => (
+        <View key={listing._id} style={styles.approvedBanner}>
+          <Text style={styles.approvedText}>
+            🎉 <Text style={styles.approvedStrong}>Congratulations!</Text> Your listing “{listing.title}” has been
+            approved and is now live.
+          </Text>
+          <Pressable
+            onPress={() => dismissApproval(listing._id)}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={12}
+          >
+            <Text style={styles.approvedClose}>✕</Text>
+          </Pressable>
+        </View>
+      ))}
+
       {!user.emailVerified && (
         <Pressable onPress={verifyEmailNow} accessibilityRole="button" style={styles.verifyBanner}>
           <Text style={styles.verifyTitle}>Verify your email</Text>
@@ -330,6 +354,19 @@ function AgentListingCard({
 }
 
 const styles = StyleSheet.create({
+  approvedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.emerald,
+    backgroundColor: colors.card,
+  },
+  approvedText: { flex: 1, fontSize: 13, lineHeight: 19, color: colors.text },
+  approvedStrong: { fontWeight: '800', color: colors.emeraldDark },
+  approvedClose: { fontSize: 16, color: colors.textMuted },
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl, backgroundColor: colors.surface },

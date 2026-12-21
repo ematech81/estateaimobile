@@ -224,6 +224,8 @@ export const api = {
 
   deleteSavedSearch: (id: string) => request<Record<string, never>>(`/saved-searches/${id}`, { method: 'DELETE' }),
 
+  dismissApprovalNotice: (id: string) => request<void>(`/listings/${id}/dismiss-approval`, { method: 'POST' }),
+
   getMyListings: () => request<{ listings: Property[] }>('/listings/mine'),
 
   setListingAvailability: (
