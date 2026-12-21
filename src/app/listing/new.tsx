@@ -148,6 +148,7 @@ export default function NewListingScreen() {
                 <TextInput
                   value={rawText}
                   onChangeText={setRawText}
+                  maxLength={4000}
                   multiline
                   textAlignVertical="top"
                   placeholder={'e.g. "Newly built 3 bedroom duplex at Lekki Phase 1, ₦8 million per year. BQ, pool, parking, 24/7 security and prepaid meter."'}
