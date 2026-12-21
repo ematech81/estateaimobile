@@ -188,7 +188,17 @@ export const api = {
   // Returns a KoraPay hosted-checkout URL — opened in the system browser,
   // since the plan is activated by a server-to-server webhook, not in-app.
   initiateCheckout: (plan: 'basic' | 'premium') =>
-    request<{ checkoutUrl: string }>('/payments/checkout', { method: 'POST', body: JSON.stringify({ plan }) }),
+    request<{ checkoutUrl: string; reference: string }>('/payments/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+    }),
+
+  getPaymentStatus: (reference: string) =>
+    request<{ status: 'pending' | 'success' | 'failed'; plan: 'basic' | 'premium' }>(
+      `/payments/${encodeURIComponent(reference)}`,
+    ),
+
+  cancelPlan: () => request<{ user: UserProfile }>('/payments/cancel', { method: 'POST' }),
 
   generateListingDraft: (text: string) =>
     request<{ draft: ListingDraft }>('/listings/draft', { method: 'POST', body: JSON.stringify({ text }) }),

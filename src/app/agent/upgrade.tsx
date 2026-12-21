@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -19,25 +19,80 @@ export default function UpgradeScreen() {
   const [checkingOut, setCheckingOut] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const currentTier = (user?.planTier ?? 'free') as PlanTier;
+  const [pendingReference, setPendingReference] = useState<string | null>(null);
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  // An expired pass stays stored on the account, so check the date too —
+  // otherwise it would still read as current and couldn't be bought again.
+  const [openedAt] = useState(() => Date.now());
+  const planActive = Boolean(user?.planExpiresAt && new Date(user.planExpiresAt).getTime() > openedAt);
+  const currentTier = (planActive ? (user?.planTier ?? 'free') : 'free') as PlanTier;
+
+  const checkPayment = useCallback(async () => {
+    if (!pendingReference) return;
+    setCheckingPayment(true);
+    try {
+      const { status, plan } = await api.getPaymentStatus(pendingReference);
+      if (status === 'success') {
+        await refreshUser();
+        setPendingReference(null);
+        toast.show(`Payment successful. Your ${PLAN_DISPLAY[plan].name} plan is active.`, 'success');
+      } else if (status === 'failed') {
+        setPendingReference(null);
+        setError('That payment did not go through. You can try again below.');
+      }
+    } catch {
+      // Stay pending: the next return to the app, or the button, tries again.
+    } finally {
+      setCheckingPayment(false);
+    }
+  }, [pendingReference, refreshUser, toast]);
+
+  // Payment happens in the browser, so check as soon as the app is back.
+  useEffect(() => {
+    if (!pendingReference) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void checkPayment();
+    });
+    return () => subscription.remove();
+  }, [pendingReference, checkPayment]);
+
+  function confirmCancel() {
+    Alert.alert(
+      `Cancel your ${PLAN_DISPLAY[currentTier].name} plan?`,
+      'It ends now, and the remaining time is not refunded.',
+      [
+        { text: 'Keep plan', style: 'cancel' },
+        { text: 'Cancel plan', style: 'destructive', onPress: () => void cancelPlan() },
+      ],
+    );
+  }
+
+  async function cancelPlan() {
+    setError(null);
+    setCancelling(true);
+    try {
+      await api.cancelPlan();
+      await refreshUser();
+      toast.show('Your plan has been cancelled', 'success');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not cancel the plan. Please try again.');
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function subscribe(tier: 'basic' | 'premium') {
     setError(null);
     setCheckingOut(tier);
     try {
-      const { checkoutUrl } = await api.initiateCheckout(tier);
+      const { checkoutUrl, reference } = await api.initiateCheckout(tier);
       const canOpen = await Linking.canOpenURL(checkoutUrl);
       if (!canOpen) throw new Error('Cannot open the checkout link');
+      setPendingReference(reference);
       await Linking.openURL(checkoutUrl);
 
-      // The webhook that activates the plan is server-to-server and can lag
-      // a few seconds behind the browser hand-off; a single delayed refetch
-      // picks it up without building polling (same approach as web).
-      setTimeout(() => {
-        refreshUser()
-          .then(() => toast.show('Plan status refreshed', 'info'))
-          .catch(() => {});
-      }, 15000);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not start checkout. Please try again.');
     } finally {
@@ -55,18 +110,29 @@ export default function UpgradeScreen() {
       {user && (
         <Text style={styles.current}>
           Your current plan: <Text style={styles.currentStrong}>{PLAN_DISPLAY[currentTier].name}</Text>
-          {user.planExpiresAt ? ` — active until ${new Date(user.planExpiresAt).toLocaleDateString()}` : ''}
+          {planActive && user.planExpiresAt ? ` — active until ${new Date(user.planExpiresAt).toLocaleDateString()}` : ''}
         </Text>
       )}
 
       {error ? <Banner tone="info" message={error} /> : null}
 
+      {planActive && currentTier !== 'free' && (
+        <View style={{ gap: spacing.sm }}>
+          <Button label="Cancel plan" onPress={confirmCancel} loading={cancelling} variant="secondary" />
+          <Text style={styles.subtitle}>Plans are one-time payments. You are never charged automatically.</Text>
+        </View>
+      )}
+
       <View style={styles.afterPaymentNote}>
         <Text style={styles.afterPaymentText}>
-          Payment opens in your browser. Once it&apos;s done, come back and pull to refresh your plan on the
-          Account tab.
+          {pendingReference
+            ? 'Waiting for your payment. Finish it in the browser, then come back here.'
+            : 'Payment opens in your browser. Once it\u2019s done, come back to this screen.'}
         </Text>
       </View>
+      {pendingReference ? (
+        <Button label="Check payment" onPress={() => void checkPayment()} loading={checkingPayment} variant="secondary" />
+      ) : null}
 
       {(Object.keys(PLAN_DISPLAY) as PlanTier[]).map((tier) => {
         const plan = PLAN_DISPLAY[tier];
