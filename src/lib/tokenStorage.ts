@@ -44,6 +44,11 @@ export async function saveToken(token: string, remember = true): Promise<void> {
   await SecureStore.setItemAsync(TOKEN_KEY, token);
 }
 
+// Swaps in a new token, keeping the "remember me" choice made at sign-in.
+export async function replaceToken(token: string): Promise<void> {
+  await saveToken(token, persist);
+}
+
 export async function clearToken(): Promise<void> {
   cached = null;
   persist = true;

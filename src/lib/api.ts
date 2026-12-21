@@ -53,7 +53,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // Only treat 401 as "session expired" when we actually sent a token — a
     // 401 from /auth/login (wrong password) must not trigger a sign-out.
     // Nor must a mistyped current password when changing password.
-    if (res.status === 401 && token && path !== '/users/me/password') onUnauthorized?.();
+    if (res.status === 401 && token && token === getCachedToken() && path !== '/users/me/password') onUnauthorized?.();
     throw new ApiClientError(body.message ?? 'Request failed', res.status);
   }
   return body as T;
@@ -176,7 +176,7 @@ export const api = {
   }) => request<{ user: UserProfile }>('/users/me', { method: 'PATCH', body: JSON.stringify(input) }),
 
   changePassword: (input: { currentPassword: string; newPassword: string }) =>
-    request<{ message: string }>('/users/me/password', { method: 'PATCH', body: JSON.stringify(input) }),
+    request<{ message: string; token?: string }>('/users/me/password', { method: 'PATCH', body: JSON.stringify(input) }),
 
   deleteAccount: () => request<Record<string, never>>('/users/me', { method: 'DELETE' }),
 

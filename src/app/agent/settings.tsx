@@ -2,6 +2,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { replaceToken } from '@/lib/tokenStorage';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -104,7 +105,8 @@ function PasswordSection({ toast }: { toast: ReturnType<typeof useToast> }) {
     if (newPassword.length < 8) return setError('New password must be at least 8 characters.');
     setSubmitting(true);
     try {
-      await api.changePassword({ currentPassword, newPassword });
+      const { token } = await api.changePassword({ currentPassword, newPassword });
+      if (token) await replaceToken(token);
       setCurrentPassword('');
       setNewPassword('');
       toast.show('Password updated', 'success');
