@@ -27,6 +27,7 @@ const ICONS = {
   bath: { ios: 'bathtub', android: 'bathtub', web: 'bathtub' },
   area: { ios: 'ruler', android: 'square_foot', web: 'square_foot' },
   check: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof ICONS;

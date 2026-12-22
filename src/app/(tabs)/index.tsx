@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { api, ApiClientError, type SavedSearchFilters, type SearchParams } from '@/lib/api';
+import { api, ApiClientError, type MatchTier, type SavedSearchFilters, type SearchParams, type SearchResult } from '@/lib/api';
+import { closeMatchMessage, EXAMPLE_SEARCHES } from '@/lib/searchMessage';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/Icon';
@@ -51,6 +52,11 @@ export default function SearchScreen() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  // How closely the results match what was typed.
+  const [matchTier, setMatchTier] = useState<MatchTier>('exact');
+  const [parsed, setParsed] = useState<SearchResult['parsed']>(undefined);
+  // Each search gets a number; only the newest one may update the screen.
+  const latestRequest = useRef(0);
   const [searching, setSearching] = useState(true);
   // Bumped on pull-to-refresh so the featured carousel reloads too.
   const [refreshCount, setRefreshCount] = useState(0);
@@ -59,7 +65,7 @@ export default function SearchScreen() {
   const [openFilter, setOpenFilter] = useState<FilterKey>(null);
   const [comingSoon, setComingSoon] = useState<null | 'international'>(null);
 
-  const { user } = useAuth();
+  const { user, isAuthenticated, isBootstrapping } = useAuth();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   // Set by the Saved searches screen; `run` changes on every tap.
@@ -77,6 +83,9 @@ export default function SearchScreen() {
       const max = overrides.maxPrice ?? maxPrice;
       const nextPage = overrides.page ?? 1;
 
+      const requestId = ++latestRequest.current;
+      const isLatest = () => requestId === latestRequest.current;
+
       setError(null);
       setSearching(true);
       try {
@@ -89,17 +98,23 @@ export default function SearchScreen() {
         if (max) params.maxPrice = Number(max);
 
         const res = await api.searchListings(params);
+        if (!isLatest()) return;
         setListings(res.listings);
         setPage(res.page);
         setTotalPages(res.totalPages);
         setTotal(res.total);
+        setMatchTier(res.matchTier ?? 'exact');
+        setParsed(res.parsed);
       } catch (err) {
+        if (!isLatest()) return;
         setError(err instanceof ApiClientError ? err.message : 'Could not load listings right now.');
         setListings([]);
         setTotalPages(1);
         setTotal(0);
+        setMatchTier('none');
+        setParsed(undefined);
       } finally {
-        setSearching(false);
+        if (isLatest()) setSearching(false);
       }
     },
     [query, stateFilter, cityFilter, propertyTypeFilter, minPrice, maxPrice],
@@ -180,6 +195,14 @@ export default function SearchScreen() {
 
   const hasFilters = !!(stateFilter || cityFilter || propertyTypeFilter || minPrice || maxPrice);
 
+  // Empties the box and shows the normal list again (filters stay on).
+  function clearSearchText() {
+    setQuery('');
+    void fetchListings({ q: '', page: 1 });
+  }
+
+  const closeMatch = closeMatchMessage(matchTier, parsed);
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FlatList
@@ -213,13 +236,28 @@ export default function SearchScreen() {
               </View>
                 <TextInput
                   value={query}
-                  onChangeText={setQuery}
+                  onChangeText={(text) => {
+                    setQuery(text);
+                    // Deleting the text by hand also brings the normal list back.
+                    if (!text.trim() && query.trim()) void fetchListings({ q: '', page: 1 });
+                  }}
                   multiline
                   textAlignVertical="top"
                   placeholder="e.g., 3-bedroom apartment in Lekki, ₦5M - ₦8M, with a pool and 24/7 power"
                   placeholderTextColor="#b3b5bd"
-                  style={styles.searchInput}
+                  style={[styles.searchInput, query ? styles.searchInputWithClear : null]}
                 />
+                {query ? (
+                  <Pressable
+                    onPress={clearSearchText}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.clearButton, pressed && { opacity: 0.6 }]}
+                  >
+                    <Icon name="close" color={colors.textMuted} size={18} />
+                  </Pressable>
+                ) : null}
                 <View style={styles.searchButtonWrap}>
                   <Pressable
                     onPress={() => void fetchListings({ page: 1 })}
@@ -299,6 +337,11 @@ export default function SearchScreen() {
               <Text style={styles.resultsTitle}>Top Matches for You</Text>
               {!searching && total > 0 && <Text style={styles.resultsCount}>{total.toLocaleString()} properties</Text>}
             </View>
+            {!searching && (listings?.length ?? 0) > 0 && closeMatch ? (
+              <View style={styles.matchNotice}>
+                <Text style={styles.matchNoticeText}>{closeMatch}</Text>
+              </View>
+            ) : null}
           </View>
         }
         renderItem={({ item }) => (
@@ -313,10 +356,41 @@ export default function SearchScreen() {
             <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.trustBlue} />
           ) : (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>
-                {error ??
-                  'No properties match yet — our listing base is growing city by city. Check back soon, or broaden your search.'}
-              </Text>
+              {error ? (
+                <Text style={styles.emptyText}>{error}</Text>
+              ) : (
+                <>
+                  <Text style={styles.emptyTitle}>Awsh! No property found.</Text>
+                  <Text style={styles.emptyText}>
+                    Try including the city or area, like “3 bedroom apartment in Lekki” or “2 bedroom in Ikeja”.
+                  </Text>
+                  <View style={styles.exampleRow}>
+                    {EXAMPLE_SEARCHES.map((example) => (
+                      <Pressable
+                        key={example}
+                        onPress={() => {
+                          setQuery(example);
+                          void fetchListings({ q: example, page: 1 });
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.exampleChip, pressed && { opacity: 0.8 }]}
+                      >
+                        <Text style={styles.exampleText}>{example}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {hasFilters ? (
+                    <Pressable onPress={clearFilters} accessibilityRole="button" hitSlop={6}>
+                      <Text style={styles.emptyText}>
+                        You also have filters on. <Text style={styles.emptyLink}>Clear filters</Text>
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Text style={styles.emptyText}>
+                    Or tap Save Search or Get Alerts above, and we’ll tell you when one comes up.
+                  </Text>
+                </>
+              )}
             </View>
           )
         }
@@ -355,20 +429,30 @@ export default function SearchScreen() {
                 agent or agency anywhere in the world, start listing properties today.
               </Text>
               <View style={styles.ctaButtons}>
-                <Pressable
-                  onPress={() => router.push('/(auth)/register')}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.ctaSecondary, pressed && { opacity: 0.85 }]}
-                >
-                  <Text style={styles.ctaSecondaryText}>Become an Agent</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => router.push('/(auth)/register')}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.ctaPrimary, pressed && { opacity: 0.85 }]}
-                >
-                  <Text style={styles.ctaPrimaryText}>List Property</Text>
-                </Pressable>
+                {isBootstrapping ? (
+                  // Until we know whether someone is signed in, show neither set of buttons.
+                  <>
+                    <View style={[styles.ctaSecondary, styles.ctaPlaceholder]} />
+                    <View style={[styles.ctaPrimary, styles.ctaPlaceholder]} />
+                  </>
+                ) : (
+                  <>
+                    <Pressable
+                      onPress={() => router.push(isAuthenticated ? '/(tabs)/dashboard' : '/(auth)/register')}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.ctaSecondary, pressed && { opacity: 0.85 }]}
+                    >
+                      <Text style={styles.ctaSecondaryText}>{isAuthenticated ? 'My Listings' : 'Become an Agent'}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.push(isAuthenticated ? '/(tabs)/new' : '/(auth)/register')}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.ctaPrimary, pressed && { opacity: 0.85 }]}
+                    >
+                      <Text style={styles.ctaPrimaryText}>List Property</Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
             </View>
           </View>
@@ -690,6 +774,17 @@ const styles = StyleSheet.create({
     padding: 0,
     includeFontPadding: false,
   },
+  searchInputWithClear: { paddingRight: 30 },
+  clearButton: {
+    position: 'absolute',
+    right: spacing.sm,
+    top: spacing.sm,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchButtonWrap: { position: 'absolute', right: spacing.md, bottom: spacing.md },
   searchButton: {
     backgroundColor: colors.trustBlue,
@@ -733,7 +828,14 @@ const styles = StyleSheet.create({
   resultsHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.lg },
   resultsTitle: { fontSize: 19, fontWeight: '700', color: colors.text },
   resultsCount: { fontSize: 12, color: colors.textMuted },
-  empty: { padding: spacing.xl, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  empty: { padding: spacing.xl, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, gap: spacing.md },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.trustBlue, textAlign: 'center' },
+  emptyLink: { fontWeight: '700', color: colors.trustBlue, textDecorationLine: 'underline' },
+  exampleRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
+  exampleChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  exampleText: { fontSize: 12, fontWeight: '600', color: colors.trustBlue },
+  matchNotice: { backgroundColor: '#e5eeff', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
+  matchNoticeText: { fontSize: 13, color: colors.textMuted, lineHeight: 19 },
   emptyText: { fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 21 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg },
   pageButton: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
@@ -761,6 +863,7 @@ const styles = StyleSheet.create({
   },
   ctaSecondaryText: { fontSize: 13, fontWeight: '600', color: colors.trustBlue },
   ctaPrimary: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.md, backgroundColor: colors.trustBlue },
+  ctaPlaceholder: { height: 44, backgroundColor: '#d3dcef', borderWidth: 0 },
   ctaPrimaryText: { fontSize: 13, fontWeight: '700', color: colors.white },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(11,28,48,0.35)' },
   sheet: {

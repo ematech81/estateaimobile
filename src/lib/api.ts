@@ -134,12 +134,26 @@ export interface SearchParams {
   agentId?: string;
 }
 
+// Which step of the search found these results. Anything but "exact" means the
+// listings are close matches, not everything the visitor typed.
+export type MatchTier = 'exact' | 'location_bedrooms' | 'location' | 'attributes' | 'text' | 'none';
+
 export interface SearchResult {
   listings: PublicProperty[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
+  matchTier?: MatchTier;
+  // What the typed text was read as; only present when text was searched.
+  parsed?: {
+    location?: string;
+    bedrooms?: number;
+    propertyType?: string;
+    selfContained?: boolean;
+    minPrice?: number;
+    maxPrice?: number;
+  };
 }
 
 export const api = {
