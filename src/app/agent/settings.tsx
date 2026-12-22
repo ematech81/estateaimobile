@@ -136,12 +136,13 @@ function PasswordSection({ toast }: { toast: ReturnType<typeof useToast> }) {
 
 function DangerZone({ onDeleted, toast }: { onDeleted: () => void; toast: ReturnType<typeof useToast> }) {
   const [confirmText, setConfirmText] = useState('');
+  const [password, setPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   async function handleDelete() {
     setDeleting(true);
     try {
-      await api.deleteAccount();
+      await api.deleteAccount(password);
       onDeleted();
     } catch (err) {
       toast.show(err instanceof ApiClientError ? err.message : 'Could not delete your account', 'error');
@@ -183,13 +184,19 @@ function DangerZone({ onDeleted, toast }: { onDeleted: () => void; toast: Return
             onChangeText={setConfirmText}
             autoCapitalize="none"
           />
+          <PasswordField label="Your password" value={password} onChangeText={setPassword} />
           <View style={styles.dangerActions}>
-            <Button label="Cancel" variant="secondary" onPress={() => setConfirmText('')} style={{ flex: 1 }} />
+            <Button label="Cancel" variant="secondary" onPress={() => {
+                setConfirmText('');
+                setPassword('');
+              }}
+              style={{ flex: 1 }}
+            />
             <Button
               label="Permanently delete"
               onPress={handleDelete}
               loading={deleting}
-              disabled={confirmText.trim() !== DELETE_CONFIRM_PHRASE}
+              disabled={confirmText.trim() !== DELETE_CONFIRM_PHRASE || !password}
               style={{ flex: 1, backgroundColor: colors.error, borderColor: colors.error }}
             />
           </View>

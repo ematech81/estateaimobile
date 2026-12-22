@@ -178,7 +178,8 @@ export const api = {
   changePassword: (input: { currentPassword: string; newPassword: string }) =>
     request<{ message: string; token?: string }>('/users/me/password', { method: 'PATCH', body: JSON.stringify(input) }),
 
-  deleteAccount: () => request<Record<string, never>>('/users/me', { method: 'DELETE' }),
+  deleteAccount: (password: string) =>
+    request<Record<string, never>>('/users/me', { method: 'DELETE', body: JSON.stringify({ password }) }),
 
   // Listing-inventory numbers only (visitor activity lives in performance).
   getMyAnalytics: () => request<MyAnalytics>('/analytics/mine'),
