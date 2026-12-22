@@ -259,7 +259,7 @@ export const api = {
     ),
 
   getUploadSignature: () =>
-    request<{ timestamp: number; signature: string; apiKey: string; cloudName: string; folder: string }>(
+    request<{ timestamp: number; signature: string; apiKey: string; cloudName: string; folder: string; allowedFormats?: string }>(
       '/uploads/signature',
       { method: 'POST' },
     ),

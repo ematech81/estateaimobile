@@ -9,7 +9,7 @@ const isLocal = (uri: string) => !/^https?:/i.test(uri);
 // signs the request. XMLHttpRequest is used because it can send a file by its
 // uri, which Expo's fetch cannot.
 async function uploadPhoto(uri: string): Promise<string> {
-  const { timestamp, signature, apiKey, cloudName, folder } = await api.getUploadSignature();
+  const { timestamp, signature, apiKey, cloudName, folder, allowedFormats } = await api.getUploadSignature();
 
   const extension = uri.split('.').pop()?.toLowerCase();
   const type = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
@@ -20,6 +20,8 @@ async function uploadPhoto(uri: string): Promise<string> {
   form.append('timestamp', String(timestamp));
   form.append('signature', signature);
   form.append('folder', folder);
+  // Part of what the API signed, so it has to be sent exactly as given.
+  if (allowedFormats) form.append('allowed_formats', allowedFormats);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
