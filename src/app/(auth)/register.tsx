@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
-import { ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -8,6 +8,8 @@ import { AuthField, PasswordField } from '@/components/AuthField';
 import { Banner, Button } from '@/components/ui';
 import { Logo } from '@/components/Logo';
 import { colors, radius, spacing } from '@/theme';
+
+const SITE_URL = 'https://www.estateai.com.ng';
 
 type Role = 'agent' | 'agency' | 'owner';
 
@@ -183,6 +185,18 @@ export default function RegisterScreen() {
 
               {error ? <Banner tone="info" message={error} /> : null}
 
+              <Text style={styles.legal}>
+                By creating an account you agree to our{' '}
+                <Text accessibilityRole="link" style={styles.footerLink} onPress={() => void Linking.openURL(`${SITE_URL}/terms`)}>
+                  Terms of Service
+                </Text>{' '}
+                and acknowledge our{' '}
+                <Text accessibilityRole="link" style={styles.footerLink} onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)}>
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
+
               <Button label={REGISTER_COPY[role].button} onPress={handleSubmit} loading={submitting} />
 
               <Text style={styles.footer}>
@@ -200,6 +214,7 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  legal: { fontSize: 12, lineHeight: 18, textAlign: 'center', color: colors.textMuted },
   flex: { flex: 1, backgroundColor: colors.trustBlue },
   scroll: { flexGrow: 1 },
   hero: { flex: 1, overflow: 'hidden' },
