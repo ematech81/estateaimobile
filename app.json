@@ -10,7 +10,12 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
       "expo-status-bar",
       "expo-font"
     ],
@@ -31,6 +36,11 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e6056eaa-cd9e-485e-8504-f505eef444d0"
+      }
     }
   }
 }
