@@ -445,7 +445,7 @@ export default function SearchScreen() {
                       <Text style={styles.ctaSecondaryText}>{isAuthenticated ? 'My Listings' : 'Become an Agent'}</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => router.push(isAuthenticated ? '/(tabs)/new' : '/(auth)/register')}
+                      onPress={() => router.push(isAuthenticated ? '/listing/new' : '/(auth)/register')}
                       accessibilityRole="button"
                       style={({ pressed }) => [styles.ctaPrimary, pressed && { opacity: 0.85 }]}
                     >
