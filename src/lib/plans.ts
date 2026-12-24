@@ -9,13 +9,22 @@ export const PLAN_DISPLAY: Record<PlanTier, { name: string; price: string; perio
     // "NGN", not the ₦ symbol — matches every other price display in the app.
     price: 'NGN 0',
     period: 'forever',
-    features: ['2 listings per month'],
+    features: [
+      '2 listings per month',
+      'Standard placement in search results',
+      'Limited statistics and performance (last 7 days)',
+    ],
   },
   basic: {
     name: 'Basic',
     price: 'NGN 5,000',
-    period: 'one-time, active 2 weeks',
-    features: ['10 listings per month', 'Priority placement in search results'],
+    period: 'one-time, active 30 days',
+    features: [
+      '5 listings per month',
+      'Priority placement in search results',
+      '"Featured Lister" badge on your listings',
+      'Full statistics and performance',
+    ],
   },
   premium: {
     name: 'Premium',
@@ -24,6 +33,7 @@ export const PLAN_DISPLAY: Record<PlanTier, { name: string; price: string; perio
     features: [
       'Unlimited listings',
       'Priority placement in search results',
+      'Full statistics and performance',
       'New-listing emails to subscribed users',
       'Listings appear in Google search results',
     ],

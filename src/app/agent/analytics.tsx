@@ -1,4 +1,5 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, ApiClientError, type MyAnalytics } from '@/lib/api';
@@ -24,6 +25,7 @@ const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'acti
 export default function AnalyticsScreen() {
   const { bottom } = useSafeAreaInsets();
   const { user, isBootstrapping } = useAuth();
+  const router = useRouter();
   const [data, setData] = useState<MyAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,7 +87,17 @@ export default function AnalyticsScreen() {
           </SectionCard>
 
           <SectionCard title="Listings created over time" subtitle="By month, since your first listing.">
-            <ListingsOverTimeChart data={data.listingsByMonth} />
+            {data.limited ? (
+              <Text style={styles.emptyText}>
+                The month-by-month history is available on Basic and Premium.{' '}
+                <Text style={{ fontWeight: '800', color: colors.emeraldDark }} onPress={() => router.push('/agent/upgrade')}>
+                  Upgrade to see it
+                </Text>
+                .
+              </Text>
+            ) : (
+              <ListingsOverTimeChart data={data.listingsByMonth} />
+            )}
           </SectionCard>
         </>
       ) : null}

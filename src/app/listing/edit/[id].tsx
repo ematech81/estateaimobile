@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiClientError } from '@/lib/api';
@@ -64,10 +64,16 @@ export default function EditListingScreen() {
     };
   }, [id, isAuthenticated]);
 
+  // Problems open as a pop-up too: a message at the top of a long form can sit out of sight.
+  function showProblem(message: string) {
+    setError(message);
+    Alert.alert('Please check your listing', message);
+  }
+
   async function handleSave() {
     if (!form || !listing) return;
     const problem = validate(form);
-    if (problem) return setError(problem);
+    if (problem) return showProblem(problem);
     setError(null);
     setSaving(true);
     try {
@@ -86,13 +92,13 @@ export default function EditListingScreen() {
       });
       // The API leaves a rejected listing rejected when nothing was changed.
       if (saved.status === 'rejected') {
-        setError('Nothing has changed, so it was not sent. Fix the problem above, then send it again.');
+        showProblem('Nothing has changed, so it was not sent. Fix the problem above, then send it again.');
         return;
       }
       toast.show(saved.status === 'pending_review' ? 'Saved and sent for review' : 'Listing updated', 'success');
       router.back();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Could not save your changes.');
+      showProblem(err instanceof ApiClientError ? err.message : 'Could not save your changes.');
     } finally {
       setProgress(null);
       setSaving(false);
@@ -100,7 +106,7 @@ export default function EditListingScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]} keyboardShouldPersistTaps="handled">
         {error ? <Banner message={error} /> : null}
         {form ? (

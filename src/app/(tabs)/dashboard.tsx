@@ -1,4 +1,5 @@
 import { headlinePrice } from '@/lib/listingForm';
+import { useListingGate } from '@/context/ListingGateContext';
 import { formatMoney } from '@/lib/format';
 import { useCallback, useState } from 'react';
 import {
@@ -38,6 +39,7 @@ const UNAVAILABLE_LABEL = { sold: 'Sold', rented: 'Rented', withdrawn: 'Unavaila
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const { startListing } = useListingGate();
   const { user, isBootstrapping, setUser } = useAuth();
   const toast = useToast();
 
@@ -238,7 +240,7 @@ export default function DashboardScreen() {
             You haven&apos;t listed a property yet. Describe one in your own words and let AI structure it for
             you.
           </Text>
-          <Pressable onPress={() => router.push('/listing/new')} style={styles.primaryButton} accessibilityRole="button">
+          <Pressable onPress={() => void startListing()} style={styles.primaryButton} accessibilityRole="button">
             <Text style={styles.primaryButtonText}>Create your first listing</Text>
           </Pressable>
         </View>

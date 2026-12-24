@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useListingGate } from '@/context/ListingGateContext';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api, ApiClientError, type MyAnalytics, type PerformanceReport } from '@/lib/api';
@@ -28,6 +29,7 @@ const LISTING_STATUS_ORDER: PropertyStatus[] = ['draft', 'pending_review', 'acti
 
 export default function StatsScreen() {
   const router = useRouter();
+  const { startListing } = useListingGate();
   const { user, isBootstrapping } = useAuth();
   const [days, setDays] = useState<Range>(30);
   const [report, setReport] = useState<PerformanceReport | null>(null);
@@ -93,15 +95,18 @@ export default function StatsScreen() {
 
       <View style={styles.rangeRow}>
         {RANGES.map((r) => {
-          const active = days === r;
+          // Free accounts only see the last 7 days.
+          const locked = !!report?.limited && r !== 7;
+          const active = report?.limited ? r === 7 : days === r;
           return (
             <Text
               key={r}
-              onPress={() => selectRange(r)}
+              onPress={locked ? () => router.push('/agent/upgrade') : () => selectRange(r)}
               accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={[styles.rangeButton, active && styles.rangeButtonActive]}
+              accessibilityState={{ selected: active, disabled: locked }}
+              style={[styles.rangeButton, active && styles.rangeButtonActive, locked && styles.rangeButtonLocked]}
             >
+              {locked ? '🔒 ' : ''}
               {r} days
             </Text>
           );
@@ -121,6 +126,17 @@ export default function StatsScreen() {
         </>
       ) : report ? (
         <>
+          {report.limited ? (
+            <View style={styles.limitedNotice}>
+              <Text style={styles.limitedText}>
+                You&apos;re on the Free plan, so you see totals for the last 7 days. Upgrade to see 30 and 90 days and
+                a breakdown for each listing.
+              </Text>
+              <Text style={styles.limitedLink} onPress={() => router.push('/agent/upgrade')}>
+                Upgrade
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.metricGrid}>
             <MetricCard icon="👁️" label="Views" value={report.totals.views} />
             <MetricCard icon="👥" label="Unique visitors" value={report.totals.uniqueVisitors} />
@@ -140,10 +156,18 @@ export default function StatsScreen() {
           </SectionCard>
 
           <SectionCard title="By listing">
-            {report.listings.length === 0 ? (
+            {report.limited ? (
+              <Text style={styles.emptyText}>
+                The breakdown for each listing is available on Basic and Premium.{' '}
+                <Text style={styles.link} onPress={() => router.push('/agent/upgrade')}>
+                  Upgrade to see it
+                </Text>
+                .
+              </Text>
+            ) : report.listings.length === 0 ? (
               <Text style={styles.emptyText}>
                 You have no listings yet.{' '}
-                <Text style={styles.link} onPress={() => router.push('/listing/new')}>
+                <Text style={styles.link} onPress={() => void startListing()}>
                   Add your first listing
                 </Text>{' '}
                 and its numbers will show up here.
@@ -244,7 +268,17 @@ export default function StatsScreen() {
           </SectionCard>
 
           <SectionCard title="Listings created over time" subtitle="By month, since your first listing.">
-            <ListingsOverTimeChart data={analytics.listingsByMonth} />
+            {analytics.limited ? (
+              <Text style={styles.emptyText}>
+                The month-by-month history is available on Basic and Premium.{' '}
+                <Text style={styles.link} onPress={() => router.push('/agent/upgrade')}>
+                  Upgrade to see it
+                </Text>
+                .
+              </Text>
+            ) : (
+              <ListingsOverTimeChart data={analytics.listingsByMonth} />
+            )}
           </SectionCard>
         </>
       ) : loading ? (
@@ -289,6 +323,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rangeButtonActive: { backgroundColor: colors.trustBlue, color: colors.white },
+  rangeButtonLocked: { opacity: 0.55 },
+  limitedNotice: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: "#fbf3d6",
+    borderWidth: 1,
+    borderColor: colors.gold,
+  },
+  limitedText: { fontSize: 14, lineHeight: 20, color: colors.text },
+  limitedLink: { fontSize: 14, fontWeight: "800", color: colors.emeraldDark },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   insight: { fontSize: 14, color: colors.textMuted, lineHeight: 20 },
   insightStrong: { fontWeight: '800', color: colors.text },

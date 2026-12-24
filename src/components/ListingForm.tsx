@@ -96,6 +96,10 @@ export function draftToForm(draft: ListingDraft): FormState {
   };
 }
 
+// Customers must be able to see the property, so a listing needs at least this
+// many photos. The API enforces the same number (listing.validation.ts).
+export const MIN_PHOTOS = 2;
+
 export function validate(form: FormState): string | null {
   if (form.title.trim().length < 5) return 'Title needs at least 5 characters.';
   if (form.description.trim().length < 10) return 'Description needs at least 10 characters.';
@@ -106,6 +110,9 @@ export function validate(form: FormState): string | null {
   }
   if (!period(form)) return 'Please select a price period.';
   if (!form.city.trim()) return 'City is required.';
+  if (form.photos.length < MIN_PHOTOS) {
+    return `Add at least ${MIN_PHOTOS} photos so customers can see the property. You have added ${form.photos.length}.`;
+  }
   return null;
 }
 
@@ -145,7 +152,7 @@ export function FormFields({ form, update }: { form: FormState; update: <K exten
 
   return (
     <View style={styles.form}>
-      <Section title="Photos">
+      <Section title="Photos" hint={`At least ${MIN_PHOTOS} photos, so customers can see the property`}>
         <PhotoPicker photos={form.photos} onChange={(v) => update('photos', v)} />
       </Section>
 

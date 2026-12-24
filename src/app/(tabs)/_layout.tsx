@@ -1,5 +1,6 @@
 import { StyleSheet, View, type ColorValue } from 'react-native';
-import { Tabs, useRouter } from 'expo-router';
+import { useListingGate } from '@/context/ListingGateContext';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { Logo } from '@/components/Logo';
@@ -19,7 +20,7 @@ function TabIcon({ name, color, focused }: { name: IconName; color: ColorValue; 
 }
 
 export default function TabsLayout() {
-  const router = useRouter();
+  const { startListing } = useListingGate();
   // The phone's own navigation buttons sit under the app, so the bar must
   // grow by the bottom inset or they are drawn on top of it.
   const { bottom } = useSafeAreaInsets();
@@ -70,7 +71,7 @@ export default function TabsLayout() {
           // rather than a tab of its own, so it never becomes a "current tab".
           tabPress: (e) => {
             e.preventDefault();
-            router.push('/listing/new');
+            void startListing();
           },
         })}
       />

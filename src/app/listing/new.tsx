@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useListingGate } from '@/context/ListingGateContext';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -19,6 +20,7 @@ export default function NewListingScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const toast = useToast();
+  const { openLimit, showLimit } = useListingGate();
   const [mode, setMode] = useState<Mode>('manual');
   const [step, setStep] = useState<Step>('input');
   const [rawText, setRawText] = useState('');
@@ -28,8 +30,32 @@ export default function NewListingScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
 
+  // Arrived here (a link, an old screen) while the plan is full: show the upgrade
+  // pop-up on the screen behind instead of an empty form.
+  useEffect(() => {
+    if (!user) return;
+    api
+      .getListingQuota()
+      .then((q) => {
+        if (!q.canList) {
+          openLimit(q);
+          router.back();
+        }
+      })
+      .catch(() => {
+        // Could not check; the server still decides when the listing is sent.
+      });
+  }, [user, openLimit, router]);
+
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  // Problems open as a pop-up too: a message at the top of a long form can sit out
+  // of sight while the person keeps pressing "Send for review".
+  function showProblem(message: string) {
+    setError(message);
+    Alert.alert('Please check your listing', message);
   }
 
   function selectMode(next: Mode) {
@@ -56,7 +82,7 @@ export default function NewListingScreen() {
   function goToReview() {
     const problem = validate(form);
     if (problem) {
-      setError(problem);
+      showProblem(problem);
       return;
     }
     setError(null);
@@ -66,7 +92,7 @@ export default function NewListingScreen() {
   function handleSend() {
     const problem = validate(form);
     if (problem) {
-      setError(problem);
+      showProblem(problem);
       return;
     }
     Alert.alert('Send for review?', REVIEW_NOTICE, [
@@ -90,7 +116,12 @@ export default function NewListingScreen() {
       // Back to the dashboard tab, where the new listing now appears.
       router.dismissTo('/(tabs)/dashboard');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Could not publish this listing');
+      if (err instanceof ApiClientError && err.code === 'LISTING_LIMIT_REACHED') {
+        void showLimit();
+        setError(err.message);
+      } else {
+        showProblem(err instanceof ApiClientError ? err.message : 'Could not publish this listing');
+      }
     } finally {
       setProgress(null);
       setSubmitting(false);
@@ -110,7 +141,7 @@ export default function NewListingScreen() {
   const reviewing = step === 'review';
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.stepper}>
           <StepDot index={1} label={mode === 'ai' ? 'Input' : 'Details'} active={!reviewing} done={reviewing} />

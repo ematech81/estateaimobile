@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useListingGate } from '@/context/ListingGateContext';
 import {
   ActivityIndicator,
   FlatList,
@@ -40,6 +41,7 @@ type FilterKey = 'state' | 'location' | 'price' | 'type' | null;
 
 export default function SearchScreen() {
   const router = useRouter();
+  const { startListing } = useListingGate();
 
   const [query, setQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('');
@@ -445,7 +447,7 @@ export default function SearchScreen() {
                       <Text style={styles.ctaSecondaryText}>{isAuthenticated ? 'My Listings' : 'Become an Agent'}</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => router.push(isAuthenticated ? '/listing/new' : '/(auth)/register')}
+                      onPress={() => (isAuthenticated ? void startListing() : router.push('/(auth)/register'))}
                       accessibilityRole="button"
                       style={({ pressed }) => [styles.ctaPrimary, pressed && { opacity: 0.85 }]}
                     >

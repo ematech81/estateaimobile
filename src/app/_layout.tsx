@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ToastProvider } from '@/components/Toast';
+import { ListingGateProvider } from '@/context/ListingGateContext';
 import { hasSeenWelcome, markWelcomeSeen } from '@/lib/welcome';
 import { colors } from '@/theme';
 
@@ -63,6 +64,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <ToastProvider>
+          <ListingGateProvider>
           <StatusBar style="dark" />
           <Stack
             screenOptions={{
@@ -87,6 +89,7 @@ export default function RootLayout() {
             <Stack.Screen name="agent/analytics" options={{ title: 'Analytics' }} />
           </Stack>
           <WelcomeGate />
+          </ListingGateProvider>
         </ToastProvider>
       </AuthProvider>
     </SafeAreaProvider>
